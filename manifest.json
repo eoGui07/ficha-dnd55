@@ -1,0 +1,19 @@
+{
+  "name": "Grimório 5.5e - Ficha D&D",
+  "short_name": "Ficha 5.5e",
+  "description": "Ficha interativa e rolador de dados para D&D 5.5e (2024)",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0f1117",
+  "theme_color": "#0f1117",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
