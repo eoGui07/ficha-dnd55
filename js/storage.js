@@ -6,7 +6,7 @@ window.AppUtils = (() => {
       .replace(/</g, amp + 'lt;')
       .replace(/>/g, amp + 'gt;')
       .replace(/"/g, amp + 'quot;')
-      .replace(/'/g, amp + "#39;");
+      .replace(/'/g, amp + '#39;');
   }
 
   function uid(prefix = 'id') {
@@ -57,18 +57,14 @@ window.StorageAPI = (() => {
     const list = getAll();
     char.updatedAt = Date.now();
     const idx = list.findIndex(c => c.id === char.id);
-    if (idx >= 0) {
-      list[idx] = char;
-    } else {
-      list.unshift(char);
-    }
+    if (idx >= 0) list[idx] = char;
+    else list.unshift(char);
     _saveAll(list);
     return char;
   }
 
   function remove(id) {
-    const list = getAll().filter(c => c.id !== id);
-    _saveAll(list);
+    _saveAll(getAll().filter(c => c.id !== id));
   }
 
   function duplicate(id) {
@@ -203,6 +199,35 @@ window.CharRules = (() => {
     return dex + alert + extra;
   }
 
+  function getCarryWeight(char) {
+    const str = Number(char.abilities?.str) || 10;
+    const isPowerfulBuild = char.speciesId === 'golias' ||
+      (char.features || []).some(f => /porte poderoso/i.test(f.name || ''));
+    const mult = isPowerfulBuild ? 2 : 1;
+    const maxKg = Math.round(str * 6.8 * mult);
+    const items = Array.isArray(char.items) ? char.items : [];
+    const totalKg = items.reduce((sum, item) => {
+      const w = Number(item.weight) || 0;
+      const q = item.qty !== undefined ? Number(item.qty) : 1;
+      return sum + (w * Math.max(0, q));
+    }, 0);
+    return {
+      current: Math.round(totalKg * 100) / 100,
+      max: maxKg,
+      overloaded: totalKg > maxKg,
+      isPowerfulBuild
+    };
+  }
+
+  function resolveFeatureDesc(char, feature) {
+    const custom = String(feature?.desc || '').trim();
+    if (custom) return custom;
+    if (DND55.getFeatureDescription) {
+      return DND55.getFeatureDescription(feature?.name || '', char);
+    }
+    return '';
+  }
+
   function getAC(char) {
     const dex = getAbilityMod(char, 'dex');
     const con = getAbilityMod(char, 'con');
@@ -283,10 +308,21 @@ window.CharRules = (() => {
 
     const attackBonus = abMod + prof + magic + extraAtk;
     const damageBonus = abMod + magic + extraDmg;
-    const dice = (item.damageDice || '1d4').trim();
 
+    // 2ª Mão: sem Estilo Combate c/ Duas Armas, não soma modificador positivo de atributo
+    const hasTwfStyle = Boolean(char.twoWeaponStyle);
+    const offhandAbMod = hasTwfStyle ? abMod : Math.min(0, abMod);
+    const offhandDamageBonus = offhandAbMod + magic + extraDmg;
+
+    const dice = (item.damageDice || '1d4').trim();
     const attackFormula = attackBonus === 0 ? '1d20' : `1d20 ${DND55.formatMod(attackBonus)}`;
     const damageFormula = damageBonus === 0 ? dice : `${dice} ${DND55.formatMod(damageBonus)}`;
+    const offhandDamageFormula = offhandDamageBonus === 0 ? dice : `${dice} ${DND55.formatMod(offhandDamageBonus)}`;
+
+    const propsLower = String(item.properties || '').toLowerCase();
+    const isLight = item.isLight === true || (item.isLight !== false && /\bleve\b/i.test(propsLower));
+    const isThrown = item.isThrown === true || (item.isThrown !== false && /arremess/i.test(propsLower));
+
     const abObj = DND55.getAbilityById(abilityUsed);
 
     return {
@@ -297,10 +333,15 @@ window.CharRules = (() => {
       magic,
       attackBonus,
       damageBonus,
+      offhandDamageBonus,
+      hasTwfStyle,
       attackFormula,
       damageFormula,
+      offhandDamageFormula,
       damageDice: dice,
       damageType: item.damageType || 'Contundente',
+      isLight,
+      isThrown,
       mastery: DND55.getMasteryById(item.mastery || 'nenhuma')
     };
   }
@@ -336,6 +377,8 @@ window.CharRules = (() => {
     getSkillBonus,
     getPassivePerception,
     getInitiativeBonus,
+    getCarryWeight,
+    resolveFeatureDesc,
     getAC,
     getWeaponStats,
     getSpellStats,
