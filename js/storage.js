@@ -1,11 +1,12 @@
 window.AppUtils = (() => {
   function esc(str) {
+    const amp = String.fromCharCode(38);
     return String(str ?? '')
-      .replace(/&/g, '&')
-      .replace(/</g, '<')
-      .replace(/>/g, '>')
-      .replace(/"/g, '"')
-      .replace(/'/g, ''');
+      .replace(/&/g, amp + 'amp;')
+      .replace(/</g, amp + 'lt;')
+      .replace(/>/g, amp + 'gt;')
+      .replace(/"/g, amp + 'quot;')
+      .replace(/'/g, amp + "#39;");
   }
 
   function uid(prefix = 'id') {
