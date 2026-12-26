@@ -9,7 +9,6 @@ window.Wizard = (() => {
   function createInitialState() {
     return {
       step: 1,
-      // Passo 1 - Classe
       classId: '',
       customClass: {
         name: '',
@@ -22,7 +21,6 @@ window.Wizard = (() => {
         armorProfs: 'Armaduras Leves',
         weaponProfs: 'Armas Simples'
       },
-      // Passo 2 - Antecedente
       backgroundId: '',
       customBg: {
         name: '',
@@ -31,7 +29,6 @@ window.Wizard = (() => {
         customFeatName: '',
         tool: ''
       },
-      // Passo 3 - Espécie
       speciesId: '',
       humanExtraSkill: '',
       humanExtraFeatId: 'sortudo',
@@ -43,18 +40,15 @@ window.Wizard = (() => {
         darkvision: 0,
         traitsText: ''
       },
-      // Passo 4 - Atributos
-      abilityMethod: 'standard', // standard | pointbuy | roll | manual
+      abilityMethod: 'standard',
       baseAbilities: { str: 15, dex: 14, con: 13, int: 12, wis: 10, cha: 8 },
       rolledPool: [],
-      bgBonusMode: '2-1', // '2-1' | '1-1-1'
+      bgBonusMode: '2-1',
       bgBonusPlus2: '',
       bgBonusPlus1: '',
       bgBonusTriple: [],
-      // Passo 5 - Perícias & Especialista
       classSkills: [],
       expertiseSkills: [],
-      // Passo 6 - Identidade e Início
       name: '',
       playerName: '',
       level: 1,
@@ -78,7 +72,6 @@ window.Wizard = (() => {
     render();
   }
 
-  // Helpers para resolver classe/antecedente/espécie atuais (oficiais ou personalizados)
   function getActiveClass() {
     if (state.classId === 'custom') {
       const c = state.customClass;
@@ -123,10 +116,7 @@ window.Wizard = (() => {
   function getActiveSpecies() {
     if (state.speciesId === 'custom') {
       const s = state.customSpecies;
-      const traits = s.traitsText
-        .split('\n')
-        .map(t => t.trim())
-        .filter(Boolean);
+      const traits = s.traitsText.split('\n').map(t => t.trim()).filter(Boolean);
       return {
         id: 'custom',
         name: s.name.trim() || 'Espécie Personalizada',
@@ -158,7 +148,8 @@ window.Wizard = (() => {
     const bonuses = getBgBonusesMap();
     const res = {};
     DND55.ABILITIES.forEach(a => {
-      res[a.id] = Math.min(20, (Number(state.baseAbilities[a.id]) || 10) + (bonuses[a.id] || 0));
+      const base = Math.max(3, Math.min(20, Number(state.baseAbilities[a.id]) || 10));
+      res[a.id] = Math.min(20, base + (bonuses[a.id] || 0));
     });
     return res;
   }
@@ -216,6 +207,11 @@ window.Wizard = (() => {
       }
     }
     if (state.step === 4) {
+      // Garante valores entre 3 e 20 ao avançar
+      DND55.ABILITIES.forEach(a => {
+        const v = parseInt(state.baseAbilities[a.id], 10);
+        state.baseAbilities[a.id] = isNaN(v) ? 10 : Math.max(3, Math.min(20, v));
+      });
       if (state.abilityMethod === 'pointbuy' && getPointBuyUsed() > 27) {
         AppUtils.toast('Você ultrapassou o limite de 27 pontos.');
         return false;
@@ -317,17 +313,28 @@ window.Wizard = (() => {
       ...(sp.id === 'humano' && state.humanExtraSkill ? [state.humanExtraSkill] : [])
     ]));
 
-    // Montar habilidades iniciais de classe, espécie e talentos
+    const tempCharForDesc = { level, skillExpertise: [...state.expertiseSkills] };
+
     const features = [];
     if (cls.featuresByLevel) {
       for (let l = 1; l <= level; l++) {
         (cls.featuresByLevel[l] || []).forEach(fName => {
-          features.push({ id: AppUtils.uid('feat'), name: fName, source: `${cls.name} Nv.${l}`, desc: '' });
+          features.push({
+            id: AppUtils.uid('feat'),
+            name: fName,
+            source: `${cls.name} Nv.${l}`,
+            desc: DND55.getFeatureDescription ? DND55.getFeatureDescription(fName, tempCharForDesc) : ''
+          });
         });
       }
     }
     (sp.traits || []).forEach(t => {
-      features.push({ id: AppUtils.uid('feat'), name: t, source: sp.name, desc: '' });
+      features.push({
+        id: AppUtils.uid('feat'),
+        name: t,
+        source: sp.name,
+        desc: DND55.getFeatureDescription ? DND55.getFeatureDescription(t, tempCharForDesc) : ''
+      });
     });
     originFeats.forEach(fName => {
       const fObj = DND55.ORIGIN_FEATS.find(o => o.name === fName);
@@ -339,7 +346,6 @@ window.Wizard = (() => {
       });
     });
 
-    // Itens iniciais escolhidos no passo 6
     const items = state.starterPresetIndexes.map(idx => {
       const preset = DND55.ITEM_PRESETS[idx];
       return {
@@ -365,6 +371,7 @@ window.Wizard = (() => {
       hitDie: cls.hitDie,
       unarmoredType: cls.unarmoredType || null,
       spellAbility: cls.spellAbility || null,
+      twoWeaponStyle: false,
       speciesId: sp.id,
       speciesName: sp.name,
       size: sp.size,
@@ -402,8 +409,6 @@ window.Wizard = (() => {
     AppUtils.toast(`Ficha de ${char.name} criada!`);
     if (onCompleteCb) onCompleteCb(char);
   }
-
-  // ==================== RENDERIZAÇÃO ====================
 
   function render() {
     const titles = [
@@ -768,7 +773,7 @@ Agilidade Felina">${AppUtils.esc(cs.traitsText)}</textarea>
         `;
       } else {
         controlHtml = `
-          <input type="number" min="3" max="20" class="input ab-num-input" data-ab="${a.id}" value="${base}" style="width:74px; padding:6px; text-align:center;">
+          <input type="number" inputmode="numeric" min="3" max="20" class="input ab-num-input" data-ab="${a.id}" value="${base}" style="width:74px; padding:6px; text-align:center;">
         `;
       }
 
@@ -776,11 +781,11 @@ Agilidade Felina">${AppUtils.esc(cs.traitsText)}</textarea>
         <div class="list-row">
           <div>
             <strong>${a.name}</strong>
-            <div class="subtitle">Base ${base} ${bVal ? `<span style="color:var(--gold)">+${bVal}</span>` : ''}</div>
+            <div class="subtitle" id="ab-sub-${a.id}">Base ${base} ${bVal ? `<span style="color:var(--gold)">+${bVal}</span>` : ''}</div>
           </div>
           <div style="display:flex; align-items:center; gap:8px;">
             ${controlHtml}
-            <div class="bonus-pill" style="min-width:60px;">${fin} (${mod})</div>
+            <div class="bonus-pill" id="ab-pill-${a.id}" style="min-width:64px;">${fin} (${mod})</div>
           </div>
         </div>
       `;
@@ -843,7 +848,6 @@ Agilidade Felina">${AppUtils.esc(cs.traitsText)}</textarea>
       </div>
     `;
 
-    // Listeners de método
     body.querySelectorAll('[data-method]').forEach(btn => {
       btn.onclick = () => {
         state.abilityMethod = btn.dataset.method;
@@ -871,7 +875,6 @@ Agilidade Felina">${AppUtils.esc(cs.traitsText)}</textarea>
       };
     }
 
-    // Troca inteligente no Conjunto Padrão (evita valores repetidos)
     body.querySelectorAll('.ab-std-select').forEach(sel => {
       sel.onchange = () => {
         const ab = sel.dataset.ab;
@@ -898,12 +901,35 @@ Agilidade Felina">${AppUtils.esc(cs.traitsText)}</textarea>
       };
     });
 
+    // Edição manual sem perder o foco e permitindo apagar o número livremente
+    function updateManualPreview(ab, val) {
+      const bVal = getBgBonusesMap()[ab] || 0;
+      const clamped = Math.max(3, Math.min(20, val));
+      const fin = Math.min(20, clamped + bVal);
+      const mod = DND55.formatMod(DND55.getMod(fin));
+      const subEl = document.getElementById(`ab-sub-${ab}`);
+      const pillEl = document.getElementById(`ab-pill-${ab}`);
+      if (subEl) subEl.innerHTML = `Base ${val} ${bVal ? `<span style="color:var(--gold)">+${bVal}</span>` : ''}`;
+      if (pillEl) pillEl.textContent = `${fin} (${mod})`;
+    }
+
     body.querySelectorAll('.ab-num-input').forEach(inp => {
       inp.oninput = () => {
-        const v = Math.max(3, Math.min(20, Number(inp.value) || 10));
-        state.baseAbilities[inp.dataset.ab] = v;
-        // Atualiza pills sem perder foco
-        render();
+        const ab = inp.dataset.ab;
+        const raw = inp.value.trim();
+        if (raw === '') return;
+        const parsed = parseInt(raw, 10);
+        if (isNaN(parsed)) return;
+        state.baseAbilities[ab] = parsed;
+        updateManualPreview(ab, parsed);
+      };
+      inp.onblur = () => {
+        const ab = inp.dataset.ab;
+        const parsed = parseInt(inp.value, 10);
+        const clamped = isNaN(parsed) ? 10 : Math.max(3, Math.min(20, parsed));
+        state.baseAbilities[ab] = clamped;
+        inp.value = clamped;
+        updateManualPreview(ab, clamped);
       };
     });
 
