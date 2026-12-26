@@ -31,7 +31,6 @@ window.DND55 = (() => {
 
   const ALL_SKILL_IDS = SKILLS.map(s => s.id);
 
-  // Tabela oficial de XP (níveis 1 a 20)
   const XP_TABLE = [
     0, 300, 900, 2700, 6500,
     14000, 23000, 34000, 48000, 64000,
@@ -49,7 +48,7 @@ window.DND55 = (() => {
     { id: 'fenda', name: 'Fenda (Cleave)', desc: '1x/turno ao acertar, faz um ataque extra em outra criatura a 1,5m (sem somar mod no dano).' },
     { id: 'irritar', name: 'Irritar (Vex)', desc: 'Ao acertar e causar dano, você tem Vantagem no próximo ataque contra o alvo até o fim do seu próximo turno.' },
     { id: 'passar_de_raspao', name: 'De Raspão (Graze)', desc: 'Ao errar o ataque, ainda causa dano igual ao modificador do atributo usado.' },
-    { id: 'rapidez', name: 'Rapidez / Corte (Nick)', desc: 'O ataque extra da propriedade Leve pode ser feito como parte da Ação de Ataque (1x/turno).' },
+    { id: 'rapidez', name: 'Rapidez / Corte (Nick)', desc: 'O ataque extra da propriedade Leve pode ser feito como parte da Ação de Ataque (1x/turno), liberando sua Ação Bônus.' },
     { id: 'seiva', name: 'Minar (Sap)', desc: 'Ao acertar, o alvo tem Desvantagem na próxima jogada de ataque antes do início do seu próximo turno.' }
   ];
 
@@ -68,6 +67,59 @@ window.DND55 = (() => {
     { id: 'vigoroso', name: 'Vigoroso (Tough)', desc: 'PV Máximo aumenta em +2 por nível (já aplicado automaticamente se selecionado).' }
   ];
 
+  // Descrições automáticas para habilidades de classe e traços de espécie
+  const FEATURE_DESCRIPTIONS = [
+    { key: 'ataque furtivo', dynamic: 'sneak' },
+    { key: 'especialista', dynamic: 'expertise' },
+    { key: 'gíria de ladrão', desc: 'Você domina a Gíria dos Ladrões (códigos, sinais e mensagens secretas) e aprende 1 idioma extra.' },
+    { key: 'maestria de arma', desc: 'Você pode usar a propriedade de Maestria das armas escolhidas. Pode trocar suas escolhas sempre que terminar um Descanso Longo.' },
+    { key: 'ação ardilosa', desc: 'No seu turno, pode usar uma Ação Bônus para realizar Disparada (Correr), Desengajar ou Esconder.' },
+    { key: 'mira firme', desc: 'Como Ação Bônus, ganha Vantagem na sua próxima jogada de ataque neste turno (só pode usar se não tiver se movido; seu deslocamento vira 0 até o fim do turno).' },
+    { key: 'golpe ardiloso', desc: 'Ao causar Ataque Furtivo, pode sacrificar 1d6 de dano para aplicar um efeito: Envenenar (TR CON ou Envenenado por 1 min, requer Kit de Veneno), Tropeço (TR DES ou cai Caído) ou Retirada (move metade do deslocamento sem provocar ataques de oportunidade).' },
+    { key: 'esquiva sobrenatural', desc: 'Quando um atacante que você possa ver acertar um ataque em você, use sua Reação para reduzir o dano sofrido pela metade.' },
+    { key: 'fúria', desc: 'Ação Bônus: ganha resistência a dano Contundente, Perfurante e Cortante, bônus no dano corpo a corpo com FOR e Vantagem em testes/TR de Força.' },
+    { key: 'defesa sem armadura', desc: 'Sem usar armadura, sua CA base inclui o modificador extra da sua classe (calculado automaticamente na ficha).' },
+    { key: 'sentido de perigo', desc: 'Vantagem em Testes de Resistência de Destreza contra efeitos que você possa ver (armadilhas, magias de área, etc.).' },
+    { key: 'ataque descuidado', desc: 'No seu primeiro ataque do turno, ganha Vantagem em ataques corpo a corpo com FOR até o fim do turno, mas ataques contra você também têm Vantagem até seu próximo turno.' },
+    { key: 'ataque extra', desc: 'Sempre que realizar a ação de Ataque no seu turno, você pode fazer dois ataques em vez de um.' },
+    { key: 'movimento rápido', desc: 'Seu deslocamento aumenta em +3m enquanto você não estiver usando armadura pesada.' },
+    { key: 'inspiração de bardo', desc: 'Ação Bônus: concede um dado de Inspiração a um aliado a até 18m para somar em um teste de d20 falho.' },
+    { key: 'versatilidade', desc: 'Soma metade do Bônus de Proficiência (arredondado para baixo) em perícias nas quais não é proficiente (já aplicado automaticamente).' },
+    { key: 'conjuração', desc: 'Permite lançar truques e magias usando seu atributo de conjuração (CD e bônus de ataque exibidos na aba Combate).' },
+    { key: 'invocações místicas', desc: 'Poderes arcanos concedidos pelo seu patrono que fortalecem truques, sentidos ou dão habilidades extras.' },
+    { key: 'magia de pacto', desc: 'Seus espaços de magia de Bruxo são sempre do maior círculo disponível e recuperam totalmente em Descanso Curto ou Longo.' },
+    { key: 'canalizar divindade', desc: 'Canaliza poder divino para efeitos especiais da classe e subclasse; recupera usos em Descanso Curto ou Longo.' },
+    { key: 'forma selvagem', desc: 'Ação Bônus: transforma-se magicamente em uma besta conhecida, mantendo sua mente e ganhando PV Temporários.' },
+    { key: 'feitiçaria inata', desc: 'Ação Bônus (1 min): +1 na CD das suas magias de Feiticeiro e Vantagem em jogadas de ataque mágico.' },
+    { key: 'metamagia', desc: 'Gasta Pontos de Feitiçaria para alterar suas magias (acelerar, estender alcance, lançar discretamente, etc.).' },
+    { key: 'estilo de luta', desc: 'Especialização de combate (ex: Combate com Duas Armas, Arquearia, Defesa, Duelismo).' },
+    { key: 'retomar o fôlego', desc: 'Ação Bônus: recupera 1d10 + seu nível de Guerreiro em Pontos de Vida.' },
+    { key: 'surto de ação', desc: 'Ganha uma Ação adicional imediatamente neste turno (recupera em Descanso Curto ou Longo).' },
+    { key: 'recuperação arcana', desc: '1x por dia após Descanso Curto, recupera espaços de magia gastos cuja soma dos círculos seja até metade do seu nível de Mago (arredondado para cima).' },
+    { key: 'artes marciais', desc: 'Usa DES no lugar de FOR em ataques desarmados e armas de monge, usa o dado de Artes Marciais no dano e pode fazer 1 ataque desarmado como Ação Bônus.' },
+    { key: 'foco de monge', desc: 'Pontos de Foco iguais ao nível de Monge (recuperam em Descanso Curto) para Rajada de Golpes, Defesa Paciente e Passo do Vento.' },
+    { key: 'defletir ataques', desc: 'Reação: reduz o dano de um ataque sofrido em 1d10 + mod. DES + nível de Monge (pode redirecionar se zerar o dano).' },
+    { key: 'golpe atordoante', desc: '1x/turno ao acertar ataque corpo a corpo, gasta 1 Ponto de Foco: alvo faz TR de CON ou fica Atordoado até o início do seu próximo turno.' },
+    { key: 'cura pelas mãos', desc: 'Ação Bônus: reserva de cura igual a 5 × nível de Paladino para restaurar PV ou remover a condição Envenenado (5 pontos).' },
+    { key: 'destruição divina', desc: 'Ação Bônus ao acertar um ataque corpo a corpo: gasta 1 espaço de magia para causar +2d8 de dano Radiante (+1d8 por círculo acima do 1º).' },
+    { key: 'inimigo favorito', desc: 'Você sempre tem Marca do Caçador preparada e pode lançá-la sem gastar espaço de magia (usos recuperam em Descanso Longo).' },
+    { key: 'aumento de atributo', desc: 'Aumenta um atributo em +2 (ou dois em +1, até o máximo de 20) ou escolhe um Talento Geral.' },
+    { key: 'subclasse', desc: 'Escolha sua subclasse no nível 3 para receber habilidades especializadas (edite o nome da subclasse na aba Perfil).' },
+    // Traços de Espécie
+    { key: 'engenhoso', desc: 'Sempre que concluir um Descanso Longo, você ganha Inspiração Heroica automaticamente (se já não tiver).' },
+    { key: 'habilidoso', desc: 'Você ganha proficiência em uma perícia adicional à sua escolha.' },
+    { key: 'versátil', desc: 'Você ganha um Talento de Origem adicional à sua escolha na criação do personagem.' },
+    { key: 'visão no escuro', desc: 'Enxerga na penumbra como luz plena e na escuridão como penumbra (em tons de cinza) dentro do alcance indicado.' },
+    { key: 'ancestralidade feérica', desc: 'Vantagem em Testes de Resistência para evitar ou encerrar a condição Enfeitiçado.' },
+    { key: 'transe', desc: 'Não precisa dormir; 4 horas de meditação profunda concedem o benefício completo de um Descanso Longo.' },
+    { key: 'resiliência anã', desc: 'Resistência a dano de Veneno e Vantagem em TR para evitar ou encerrar a condição Envenenado.' },
+    { key: 'tenacidade anã', desc: 'Seu PV Máximo aumenta em +1 e sobe +1 adicional a cada nível ganho.' },
+    { key: 'sortudo', desc: 'Ao rolar 1 natural em um teste de d20 (ataque, perícia ou TR), pode rerrolar o dado e usar o novo resultado.' },
+    { key: 'impulso de adrenalina', desc: 'Ação Bônus: realiza Disparada e ganha PV Temporários iguais ao seu Bônus de Proficiência.' },
+    { key: 'resistência implacável', desc: '1x por Descanso Longo, ao cair a 0 PV sem morrer instantaneamente, você fica com 1 PV.' },
+    { key: 'porte poderoso', desc: 'Vantagem em testes para escapar de agarrões e sua capacidade de carga (peso) é dobrada.' }
+  ];
+
   const CLASSES = [
     {
       id: 'barbaro',
@@ -82,7 +134,7 @@ window.DND55 = (() => {
       expertiseCount: 0,
       weaponMastery: 2,
       spellAbility: null,
-      unarmoredType: 'barbarian', // 10 + DES + CON
+      unarmoredType: 'barbarian',
       featuresByLevel: {
         1: ['Fúria', 'Defesa sem Armadura (10 + DES + CON)', 'Maestria de Arma (2)'],
         2: ['Sentido de Perigo', 'Ataque Descuidado'],
@@ -272,7 +324,7 @@ window.DND55 = (() => {
       expertiseCount: 0,
       weaponMastery: 0,
       spellAbility: null,
-      unarmoredType: 'monk', // 10 + DES + SAB
+      unarmoredType: 'monk',
       featuresByLevel: {
         1: ['Artes Marciais (d6)', 'Defesa sem Armadura (10 + DES + SAB)'],
         2: ['Foco de Monge (Pontos de Foco)', 'Movimento sem Armadura (+3m)', 'Metabolismo Estranho'],
@@ -427,23 +479,21 @@ window.DND55 = (() => {
     { id: 'viajante', name: 'Viajante', abilities: ['dex', 'wis', 'cha'], feat: 'sortudo', skills: ['furtividade', 'intuicao'], tool: 'Ferramentas de Ladrão' }
   ];
 
-  // Modelos prontos opcionais para agilizar o cadastro no inventário (o jogador sempre pode editar tudo ou criar do zero)
   const ITEM_PRESETS = [
-    { name: 'Adaga', type: 'weapon', damageDice: '1d4', damageType: 'Perfurante', ability: 'finesse', proficient: true, magicBonus: 0, mastery: 'rapidez', properties: 'Acuidade, Leve, Arremesso (6/18m)' },
-    { name: 'Espada Curta', type: 'weapon', damageDice: '1d6', damageType: 'Perfurante', ability: 'finesse', proficient: true, magicBonus: 0, mastery: 'irritar', properties: 'Acuidade, Leve' },
-    { name: 'Rapieira', type: 'weapon', damageDice: '1d8', damageType: 'Perfurante', ability: 'finesse', proficient: true, magicBonus: 0, mastery: 'irritar', properties: 'Acuidade' },
-    { name: 'Espada Longa', type: 'weapon', damageDice: '1d8', damageType: 'Cortante', ability: 'str', proficient: true, magicBonus: 0, mastery: 'seiva', properties: 'Versátil (1d10)' },
-    { name: 'Machado Grande', type: 'weapon', damageDice: '1d12', damageType: 'Cortante', ability: 'str', proficient: true, magicBonus: 0, mastery: 'fenda', properties: 'Pesada, Duas Mãos' },
-    { name: 'Arco Curto', type: 'weapon', damageDice: '1d6', damageType: 'Perfurante', ability: 'dex', proficient: true, magicBonus: 0, mastery: 'irritar', properties: 'Munição (24/96m), Duas Mãos' },
-    { name: 'Arco Longo', type: 'weapon', damageDice: '1d8', damageType: 'Perfurante', ability: 'dex', proficient: true, magicBonus: 0, mastery: 'atrasar', properties: 'Munição (45/180m), Pesada, Duas Mãos' },
-    { name: 'Armadura de Couro', type: 'armor', armorClass: 11, armorType: 'light', magicBonus: 0, properties: 'CA 11 + DES' },
-    { name: 'Couro Batido', type: 'armor', armorClass: 12, armorType: 'light', magicBonus: 0, properties: 'CA 12 + DES' },
-    { name: 'Peitoral', type: 'armor', armorClass: 14, armorType: 'medium', magicBonus: 0, properties: 'CA 14 + DES (máx +2)' },
-    { name: 'Cota de Malha', type: 'armor', armorClass: 16, armorType: 'heavy', magicBonus: 0, properties: 'CA 16 fixa (FOR 13)' },
-    { name: 'Escudo', type: 'shield', acBonus: 2, magicBonus: 0, properties: '+2 na CA quando equipado' }
+    { name: 'Adaga', type: 'weapon', weight: 0.5, isLight: true, isThrown: true, damageDice: '1d4', damageType: 'Perfurante', ability: 'finesse', proficient: true, magicBonus: 0, mastery: 'rapidez', properties: 'Acuidade, Leve, Arremesso (6/18m)' },
+    { name: 'Espada Curta', type: 'weapon', weight: 1, isLight: true, isThrown: false, damageDice: '1d6', damageType: 'Perfurante', ability: 'finesse', proficient: true, magicBonus: 0, mastery: 'irritar', properties: 'Acuidade, Leve' },
+    { name: 'Rapieira', type: 'weapon', weight: 1, isLight: false, isThrown: false, damageDice: '1d8', damageType: 'Perfurante', ability: 'finesse', proficient: true, magicBonus: 0, mastery: 'irritar', properties: 'Acuidade' },
+    { name: 'Espada Longa', type: 'weapon', weight: 1.5, isLight: false, isThrown: false, damageDice: '1d8', damageType: 'Cortante', ability: 'str', proficient: true, magicBonus: 0, mastery: 'seiva', properties: 'Versátil (1d10)' },
+    { name: 'Machado Grande', type: 'weapon', weight: 3.5, isLight: false, isThrown: false, damageDice: '1d12', damageType: 'Cortante', ability: 'str', proficient: true, magicBonus: 0, mastery: 'fenda', properties: 'Pesada, Duas Mãos' },
+    { name: 'Arco Curto', type: 'weapon', weight: 1, isLight: false, isThrown: false, damageDice: '1d6', damageType: 'Perfurante', ability: 'dex', proficient: true, magicBonus: 0, mastery: 'irritar', properties: 'Munição (24/96m), Duas Mãos' },
+    { name: 'Arco Longo', type: 'weapon', weight: 1, isLight: false, isThrown: false, damageDice: '1d8', damageType: 'Perfurante', ability: 'dex', proficient: true, magicBonus: 0, mastery: 'atrasar', properties: 'Munição (45/180m), Pesada, Duas Mãos' },
+    { name: 'Armadura de Couro', type: 'armor', weight: 5, armorClass: 11, armorType: 'light', magicBonus: 0, properties: 'CA 11 + DES' },
+    { name: 'Couro Batido', type: 'armor', weight: 6, armorClass: 12, armorType: 'light', magicBonus: 0, properties: 'CA 12 + DES' },
+    { name: 'Peitoral', type: 'armor', weight: 10, armorClass: 14, armorType: 'medium', magicBonus: 0, properties: 'CA 14 + DES (máx +2)' },
+    { name: 'Cota de Malha', type: 'armor', weight: 27, armorClass: 16, armorType: 'heavy', magicBonus: 0, properties: 'CA 16 fixa (FOR 13)' },
+    { name: 'Escudo', type: 'shield', weight: 3, acBonus: 2, magicBonus: 0, properties: '+2 na CA quando equipado' }
   ];
 
-  // Funções auxiliares de cálculo de regras
   function getMod(score) {
     return Math.floor(((Number(score) || 10) - 10) / 2);
   }
@@ -463,32 +513,43 @@ window.DND55 = (() => {
     return lvl >= 20 ? XP_TABLE[19] : XP_TABLE[lvl];
   }
 
-  function getClassById(id) {
-    return CLASSES.find(c => c.id === id) || null;
-  }
+  function getClassById(id) { return CLASSES.find(c => c.id === id) || null; }
+  function getSpeciesById(id) { return SPECIES.find(s => s.id === id) || null; }
+  function getBackgroundById(id) { return BACKGROUNDS.find(b => b.id === id) || null; }
+  function getFeatById(id) { return ORIGIN_FEATS.find(f => f.id === id) || null; }
+  function getSkillById(id) { return SKILLS.find(s => s.id === id) || null; }
+  function getAbilityById(id) { return ABILITIES.find(a => a.id === id) || null; }
+  function getMasteryById(id) { return WEAPON_MASTERIES.find(m => m.id === id) || WEAPON_MASTERIES[0]; }
 
-  function getSpeciesById(id) {
-    return SPECIES.find(s => s.id === id) || null;
-  }
+  function getFeatureDescription(featureName, char = null) {
+    const low = String(featureName || '').toLowerCase().trim();
+    if (!low) return '';
 
-  function getBackgroundById(id) {
-    return BACKGROUNDS.find(b => b.id === id) || null;
-  }
+    // Talento de Origem
+    if (low.startsWith('talento:')) {
+      const fTitle = low.replace(/^talento:\s*/, '');
+      const fObj = ORIGIN_FEATS.find(o => fTitle.includes(o.name.toLowerCase()));
+      if (fObj) return fObj.desc;
+    }
 
-  function getFeatById(id) {
-    return ORIGIN_FEATS.find(f => f.id === id) || null;
-  }
+    const hit = FEATURE_DESCRIPTIONS.find(item => low.includes(item.key));
+    if (!hit) return '';
 
-  function getSkillById(id) {
-    return SKILLS.find(s => s.id === id) || null;
-  }
+    if (hit.dynamic === 'sneak') {
+      const dice = char ? `${Math.ceil((char.level || 1) / 2)}d6` : '1d6+';
+      return `1x por turno, causa ${dice} de dano extra com arma de Acuidade ou à distância se tiver Vantagem no ataque, ou se houver um aliado a 1,5m do alvo (e você não tiver Desvantagem).`;
+    }
 
-  function getAbilityById(id) {
-    return ABILITIES.find(a => a.id === id) || null;
-  }
+    if (hit.dynamic === 'expertise') {
+      const expNames = (char && Array.isArray(char.skillExpertise) && char.skillExpertise.length)
+        ? char.skillExpertise.map(id => getSkillById(id)?.name || id).join(', ')
+        : '';
+      return expNames
+        ? `Dobra seu Bônus de Proficiência nas perícias escolhidas. Ativas na ficha: ${expNames}.`
+        : 'Dobra seu Bônus de Proficiência nas perícias escolhidas (configure tocando em "Editar Prof." na aba Ficha).';
+    }
 
-  function getMasteryById(id) {
-    return WEAPON_MASTERIES.find(m => m.id === id) || WEAPON_MASTERIES[0];
+    return hit.desc || '';
   }
 
   return {
@@ -513,6 +574,7 @@ window.DND55 = (() => {
     getFeatById,
     getSkillById,
     getAbilityById,
-    getMasteryById
+    getMasteryById,
+    getFeatureDescription
   };
 })();
