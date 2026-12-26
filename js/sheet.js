@@ -1,7 +1,9 @@
 window.Sheet = (() => {
   let currentCharId = null;
-  let activeTab = 'main';
-  let editingSkills = false;
+  let currentTab = 'main';
+  let dualMainId = '';
+  let dualOffId = '';
+  let dualThrown = false;
 
   function getChar() {
     return currentCharId ? StorageAPI.getById(currentCharId) : null;
@@ -10,35 +12,34 @@ window.Sheet = (() => {
   function saveChar(char) {
     StorageAPI.save(char);
     updateHeader(char);
+    renderCurrentTab();
+  }
+
+  function updateHeader(char) {
+    const sub = char.subclass ? ` • ${char.subclass}` : '';
+    document.getElementById('sheet-char-name').textContent = char.name || 'Personagem';
+    document.getElementById('sheet-char-meta').textContent = `Nível ${char.level || 1} • ${char.className || ''}${sub}`;
   }
 
   function open(charId) {
     currentCharId = charId;
-    activeTab = 'main';
-    editingSkills = false;
+    currentTab = 'main';
+    dualMainId = '';
+    dualOffId = '';
+    dualThrown = false;
     const char = getChar();
     if (!char) return;
     updateHeader(char);
     setTab('main');
   }
 
-  function updateHeader(char) {
-    const nameEl = document.getElementById('sheet-char-name');
-    const metaEl = document.getElementById('sheet-char-meta');
-    if (nameEl) nameEl.textContent = char.name || 'Sem Nome';
-    if (metaEl) {
-      const sub = char.subclass ? ` (${char.subclass})` : '';
-      metaEl.textContent = `Nível ${char.level} • ${char.speciesName} • ${char.className}${sub}`;
-    }
-  }
-
-  function setTab(tabName) {
-    activeTab = tabName;
-    document.querySelectorAll('.sheet-tab').forEach(el => {
-      el.classList.toggle('active', el.id === `tab-${tabName}`);
-    });
+  function setTab(tab) {
+    currentTab = tab;
     document.querySelectorAll('.bottom-nav .nav-item').forEach(btn => {
-      btn.classList.toggle('active', btn.dataset.tab === tabName);
+      btn.classList.toggle('active', btn.dataset.tab === tab);
+    });
+    document.querySelectorAll('.sheet-tab').forEach(panel => {
+      panel.classList.toggle('active', panel.id === `tab-${tab}`);
     });
     renderCurrentTab();
   }
@@ -46,1130 +47,927 @@ window.Sheet = (() => {
   function renderCurrentTab() {
     const char = getChar();
     if (!char) return;
-    updateHeader(char);
+    const el = document.getElementById(`tab-${currentTab}`);
+    if (!el) return;
 
-    const container = document.getElementById(`tab-${activeTab}`);
-    if (!container) return;
-
-    if (activeTab === 'main') {
-      renderMainTab(container, char);
-    } else if (activeTab === 'combat') {
-      renderCombatTab(container, char);
-    } else if (activeTab === 'inventory') {
-      if (window.Inventory && Inventory.renderTab) {
-        Inventory.renderTab(container, char, () => renderCurrentTab());
-      } else {
-        container.innerHTML = `<div class="empty-state"><p class="empty-title">Inventário pendente</p><p class="empty-desc">Adicione o arquivo js/inventory.js na Etapa 6.</p></div>`;
-      }
-    } else if (activeTab === 'dice') {
-      if (window.Dice && Dice.renderTab) {
-        Dice.renderTab(container);
-      } else {
-        container.innerHTML = `<div class="empty-state"><p class="empty-title">Rolador pendente</p><p class="empty-desc">Adicione o arquivo js/dice.js na Etapa 7.</p></div>`;
-      }
-    } else if (activeTab === 'bio') {
-      renderBioTab(container, char);
-    }
+    if (currentTab === 'main') renderMain(el, char);
+    else if (currentTab === 'combat') renderCombat(el, char);
+    else if (currentTab === 'inventory') Inventory.render(el, char, () => saveChar(char));
+    else if (currentTab === 'dice') Dice.renderDiceTab(el);
+    else if (currentTab === 'bio') renderBio(el, char);
   }
 
   // ==================== ABA 1: FICHA PRINCIPAL ====================
 
-  function renderMainTab(el, char) {
-    const acInfo = CharRules.getAC(char);
-    const initBonus = CharRules.getInitiativeBonus(char);
+  function renderMain(el, char) {
+    const hp = char.hp || { current: 10, max: 10, temp: 0 };
+    const hpPct = hp.max > 0 ? Math.max(0, Math.min(100, Math.round((hp.current / hp.max) * 100))) : 0;
+    const acObj = CharRules.getAC(char);
     const pb = CharRules.getProfBonus(char);
-    const passivePerc = CharRules.getPassivePerception(char);
-    const hpPct = Math.max(0, Math.min(100, Math.round((char.hp.current / Math.max(1, char.hp.max)) * 100)));
+    const initBonus = CharRules.getInitiativeBonus(char);
+    const pp = CharRules.getPassivePerception(char);
     const hdLeft = Math.max(0, (char.level || 1) - (char.hitDiceUsed || 0));
+    const ds = char.deathSaves || { successes: 0, failures: 0 };
 
     el.innerHTML = `
-      <div class="stat-strip">
-        <div class="stat-box clickable" id="box-ac">
-          <div class="stat-label">CA</div>
-          <div class="stat-value">${acInfo.total}</div>
-          <div class="stat-sub">Detalhes</div>
-        </div>
-        <div class="stat-box clickable" id="box-init">
-          <div class="stat-label">Iniciativa</div>
-          <div class="stat-value">${DND55.formatMod(initBonus)}</div>
-          <div class="stat-sub">Rolar</div>
-        </div>
-        <div class="stat-box">
-          <div class="stat-label">Desloc.</div>
-          <div class="stat-value">${char.speed || 9}m</div>
-          <div class="stat-sub">${AppUtils.esc(char.size || 'Médio')}</div>
-        </div>
-        <div class="stat-box">
-          <div class="stat-label">Prof.</div>
-          <div class="stat-value">+${pb}</div>
-          <div class="stat-sub">DV d${char.hitDie}</div>
-        </div>
-      </div>
-
-      <!-- PONTOS DE VIDA -->
       <div class="card">
         <div class="card-header">
           <div>
-            <h3>Pontos de Vida</h3>
-            <span class="subtitle">
-              Dados de Vida: <strong>${hdLeft}/${char.level} (d${char.hitDie})</strong>
-              ${char.hp.temp > 0 ? ` • <span style="color:#93c5fd;">+${char.hp.temp} Temp</span>` : ''}
-            </span>
+            <h3>❤️ Pontos de Vida</h3>
+            <span class="subtitle">Dados de Vida: ${hdLeft}/${char.level || 1} (d${char.hitDie || 8})</span>
           </div>
-          <div style="text-align:right;">
-            <span style="font-size:22px; font-weight:800; color:${char.hp.current === 0 ? 'var(--danger)' : 'var(--text)'};">${char.hp.current}</span>
-            <span class="subtitle" style="font-size:14px;"> / ${char.hp.max}</span>
-          </div>
+          <button type="button" id="btn-hp-edit" class="btn btn-secondary btn-sm">Ajustar</button>
         </div>
 
-        <div class="hp-bar-track">
-          <div class="hp-bar-fill" style="width:${hpPct}%;"></div>
+        <div style="display:flex; align-items:baseline; justify-content:space-between; margin:10px 0 6px;">
+          <div style="font-size:32px; font-weight:800; color:${hp.current <= 0 ? '#ff7b7b' : 'var(--green, #3ecf8e)'};">
+            ${hp.current} <span style="font-size:16px; color:var(--text-muted);">/ ${hp.max}</span>
+          </div>
+          ${hp.temp > 0 ? `<span class="tag gold">+${hp.temp} Temp</span>` : ''}
         </div>
 
-        <div class="row" style="gap:6px; margin-bottom:10px;">
-          <button class="btn btn-danger btn-sm hp-delta" data-delta="-5">-5</button>
-          <button class="btn btn-danger btn-sm hp-delta" data-delta="-1">-1</button>
-          <button class="btn btn-secondary btn-sm" id="btn-hp-modal">Ajustar</button>
-          <button class="btn btn-green btn-sm hp-delta" data-delta="1">+1</button>
-          <button class="btn btn-green btn-sm hp-delta" data-delta="5">+5</button>
+        <div style="height:8px; background:rgba(255,255,255,0.08); border-radius:99px; overflow:hidden; margin-bottom:10px;">
+          <div style="height:100%; width:${hpPct}%; background:${hpPct <= 25 ? '#e5484d' : 'var(--green, #3ecf8e)'}; transition:width 0.25s;"></div>
+        </div>
+
+        <div class="row" style="gap:6px; margin-bottom:8px;">
+          <button type="button" class="btn btn-danger btn-sm hp-delta" data-d="-5">-5</button>
+          <button type="button" class="btn btn-danger btn-sm hp-delta" data-d="-1">-1</button>
+          <button type="button" class="btn btn-primary btn-sm hp-delta" data-d="1">+1</button>
+          <button type="button" class="btn btn-primary btn-sm hp-delta" data-d="5">+5</button>
         </div>
 
         <div class="row" style="gap:6px;">
-          <button class="btn btn-secondary btn-sm" id="btn-short-rest">⛺ Descanso Curto</button>
-          <button class="btn btn-secondary btn-sm" id="btn-long-rest">🌙 Descanso Longo</button>
-          <button class="btn btn-sm ${char.heroicInspiration ? 'btn-gold' : 'btn-ghost'}" id="btn-inspiration">
-            ${char.heroicInspiration ? '★ Inspiração' : '☆ Inspiração'}
+          <button type="button" id="btn-short-rest" class="btn btn-secondary btn-sm">⛺ Descanso Curto</button>
+          <button type="button" id="btn-long-rest" class="btn btn-secondary btn-sm">🌙 Descanso Longo</button>
+          <button type="button" id="btn-insp-toggle" class="btn btn-sm ${char.heroicInspiration ? 'btn-gold' : 'btn-secondary'}">
+            ${char.heroicInspiration ? '★ Inspirado' : '☆ Inspiração'}
           </button>
         </div>
-      </div>
 
-      ${char.hp.current <= 0 ? renderDeathSavesCard(char) : ''}
-
-      <!-- ATRIBUTOS E TR -->
-      <div class="card-header" style="margin-top:14px;">
-        <div class="section-title" style="margin:0;">Atributos & Resistências</div>
-        <button class="btn btn-ghost btn-sm" id="btn-edit-abilities">Editar</button>
-      </div>
-      <div class="ability-grid">
-        ${DND55.ABILITIES.map(a => {
-          const score = char.abilities[a.id] ?? 10;
-          const mod = CharRules.getAbilityMod(char, a.id);
-          const save = CharRules.getSaveBonus(char, a.id);
-          const isProf = (char.saveProfs || []).includes(a.id);
-          return `
-            <div class="ability-card">
-              <div class="ability-name">${a.short}</div>
-              <div class="ability-mod roll-ability" data-ab="${a.id}">${DND55.formatMod(mod)}</div>
-              <div class="ability-score">Valor ${score}</div>
-              <button class="ability-save-btn ${isProf ? 'proficient' : ''}" data-save="${a.id}">
-                ${isProf ? '●' : '○'} TR ${DND55.formatMod(save)}
-              </button>
+        ${hp.current <= 0 ? `
+          <div style="margin-top:10px; padding-top:10px; border-top:1px solid rgba(255,255,255,0.1);">
+            <div class="card-header" style="margin-bottom:6px;">
+              <strong style="color:#ff7b7b;">💀 Salvaguardas contra Morte</strong>
+              <button type="button" id="btn-roll-death" class="btn btn-danger btn-sm">Rolar d20</button>
             </div>
-          `;
-        }).join('')}
+            <div class="row">
+              <button type="button" id="btn-ds-succ" class="btn btn-secondary btn-sm">Sucessos: ${ds.successes}/3</button>
+              <button type="button" id="btn-ds-fail" class="btn btn-secondary btn-sm">Falhas: ${ds.failures}/3</button>
+            </div>
+          </div>
+        ` : ''}
       </div>
 
-      <!-- PERÍCIAS -->
-      <div class="card-header" style="margin-top:14px;">
-        <div>
-          <div class="section-title" style="margin:0;">Perícias</div>
-          <span class="subtitle">Percepção Passiva: <strong style="color:var(--gold)">${passivePerc}</strong></span>
-        </div>
-        <button class="btn btn-sm ${editingSkills ? 'btn-gold' : 'btn-ghost'}" id="btn-toggle-edit-skills">
-          ${editingSkills ? 'Concluir' : 'Editar Prof.'}
+      <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; margin-bottom:12px;">
+        <button type="button" id="box-ac" class="card" style="margin:0; text-align:center; padding:10px 6px; cursor:pointer;">
+          <div class="subtitle">CA</div>
+          <div style="font-size:24px; font-weight:800; color:var(--gold);">${acObj.total}</div>
         </button>
+        <button type="button" id="box-init" class="card" style="margin:0; text-align:center; padding:10px 6px; cursor:pointer;">
+          <div class="subtitle">Iniciativa</div>
+          <div style="font-size:24px; font-weight:800;">${DND55.formatMod(initBonus)}</div>
+        </button>
+        <div class="card" style="margin:0; text-align:center; padding:10px 6px;">
+          <div class="subtitle">Desloc.</div>
+          <div style="font-size:22px; font-weight:800;">${char.speed || 9}m</div>
+        </div>
+        <div class="card" style="margin:0; text-align:center; padding:8px 6px;">
+          <div class="subtitle">Proficiência</div>
+          <div style="font-size:18px; font-weight:700; color:var(--gold);">+${pb}</div>
+        </div>
+        <div class="card" style="margin:0; text-align:center; padding:8px 6px;">
+          <div class="subtitle">Perc. Passiva</div>
+          <div style="font-size:18px; font-weight:700;">${pp}</div>
+        </div>
+        <div class="card" style="margin:0; text-align:center; padding:8px 6px;">
+          <div class="subtitle">Visão Escuro</div>
+          <div style="font-size:18px; font-weight:700;">${char.darkvision ? `${char.darkvision}m` : '—'}</div>
+        </div>
       </div>
 
-      ${editingSkills ? `<p class="subtitle" style="margin-bottom:8px;">Toque em cada perícia para alternar: Sem prof. → Proficiente (●) → Especialista (◉).</p>` : ''}
+      <div class="card">
+        <div class="card-header" style="margin-bottom:10px;">
+          <h3>📊 Atributos & Salvaguardas</h3>
+          <button type="button" id="btn-edit-abilities" class="btn btn-secondary btn-sm">Editar</button>
+        </div>
+        <div style="display:grid; grid-template-columns:repeat(2, 1fr); gap:8px;">
+          ${DND55.ABILITIES.map(ab => {
+            const score = char.abilities?.[ab.id] ?? 10;
+            const mod = CharRules.getAbilityMod(char, ab.id);
+            const save = CharRules.getSaveBonus(char, ab.id);
+            const isSaveProf = (char.saveProfs || []).includes(ab.id);
+            return `
+              <div style="padding:10px; border-radius:10px; background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.08);">
+                <div class="roll-ability" data-ab="${ab.id}" style="cursor:pointer; display:flex; justify-content:space-between; align-items:center;">
+                  <div>
+                    <div style="font-size:12px; color:var(--text-muted);">${ab.name}</div>
+                    <strong style="font-size:20px;">${DND55.formatMod(mod)}</strong>
+                    <span class="subtitle"> (${score})</span>
+                  </div>
+                  <span class="tag">Teste</span>
+                </div>
+                <button type="button" class="btn btn-sm ${isSaveProf ? 'btn-gold' : 'btn-secondary'} btn-block roll-save" data-ab="${ab.id}" style="margin-top:8px;">
+                  ${isSaveProf ? '● ' : '○ '}TR ${ab.short} ${DND55.formatMod(save)}
+                </button>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </div>
 
-      <div>
+      <div class="card">
+        <div class="card-header" style="margin-bottom:8px;">
+          <h3>🎯 Perícias</h3>
+          <button type="button" id="btn-edit-skills" class="btn btn-secondary btn-sm">Editar Prof.</button>
+        </div>
         ${DND55.SKILLS.map(sk => {
           const bonus = CharRules.getSkillBonus(char, sk.id);
           const isExp = (char.skillExpertise || []).includes(sk.id);
           const isProf = (char.skillProfs || []).includes(sk.id);
-          const dotClass = isExp ? 'exp' : (isProf ? 'prof' : '');
+          const icon = isExp ? '★' : isProf ? '●' : '○';
           const abShort = DND55.getAbilityById(sk.ability).short;
           return `
-            <div class="list-row clickable skill-row" data-skill="${sk.id}">
-              <div style="display:flex; align-items:center; gap:10px;">
-                <span class="prof-dot ${dotClass}"></span>
-                <div>
-                  <strong>${sk.name}</strong>
-                  <span class="subtitle"> (${abShort})</span>
-                  ${isExp ? '<span class="tag gold" style="margin-left:4px;">2x</span>' : ''}
-                </div>
+            <div class="list-row roll-skill" data-sk="${sk.id}" style="cursor:pointer;">
+              <div>
+                <span style="color:${isExp ? 'var(--gold)' : isProf ? 'var(--green, #3ecf8e)' : 'var(--text-muted)'}; margin-right:6px;">${icon}</span>
+                <strong>${sk.name}</strong>
+                <span class="subtitle"> (${abShort})</span>
               </div>
-              <span class="bonus-pill">${DND55.formatMod(bonus)}</span>
+              <div class="bonus-pill" style="${isExp ? 'border-color:var(--gold); color:var(--gold);' : ''}">${DND55.formatMod(bonus)}</div>
             </div>
           `;
         }).join('')}
       </div>
     `;
 
-    // Listeners da aba Ficha
-    document.getElementById('box-ac').onclick = () => openAcModal(char);
-    document.getElementById('box-init').onclick = () => {
-      Dice.rollD20({
-        title: 'Iniciativa',
-        bonus: initBonus,
-        detail: `DES (${DND55.formatMod(CharRules.getAbilityMod(char, 'dex'))})${char.hasAlertFeat ? ` + Alerta (+${pb})` : ''}`
-      });
-    };
-
+    // Eventos PV
     el.querySelectorAll('.hp-delta').forEach(btn => {
-      btn.onclick = () => applyHpDelta(char, Number(btn.dataset.delta));
+      btn.onclick = () => {
+        const delta = Number(btn.dataset.d);
+        if (delta < 0) {
+          let dmg = Math.abs(delta);
+          if ((char.hp.temp || 0) > 0) {
+            const absorbed = Math.min(char.hp.temp, dmg);
+            char.hp.temp -= absorbed;
+            dmg -= absorbed;
+          }
+          char.hp.current = Math.max(0, (char.hp.current || 0) - dmg);
+        } else {
+          char.hp.current = Math.min(char.hp.max, (char.hp.current || 0) + delta);
+          if (char.hp.current > 0) char.deathSaves = { successes: 0, failures: 0 };
+        }
+        saveChar(char);
+      };
     });
 
-    document.getElementById('btn-hp-modal').onclick = () => openHpModal(char);
-    document.getElementById('btn-short-rest').onclick = () => openShortRestModal(char);
-    document.getElementById('btn-long-rest').onclick = () => doLongRest(char);
-    document.getElementById('btn-inspiration').onclick = () => {
+    document.getElementById('btn-hp-edit').onclick = () => openHpModal(char);
+
+    document.getElementById('btn-short-rest').onclick = () => {
+      const avail = Math.max(0, (char.level || 1) - (char.hitDiceUsed || 0));
+      if (avail <= 0) {
+        AppUtils.toast('Sem Dados de Vida disponíveis.');
+        return;
+      }
+      if (confirm(`Gastar 1 Dado de Vida (1d${char.hitDie || 8} + CON) no Descanso Curto?`)) {
+        const conMod = CharRules.getAbilityMod(char, 'con');
+        const roll = Math.floor(Math.random() * (char.hitDie || 8)) + 1;
+        const heal = Math.max(1, roll + conMod);
+        char.hitDiceUsed = (char.hitDiceUsed || 0) + 1;
+        char.hp.current = Math.min(char.hp.max, (char.hp.current || 0) + heal);
+        saveChar(char);
+        AppUtils.toast(`Descanso Curto: recuperou ${heal} PV (d${char.hitDie || 8}=${roll} ${DND55.formatMod(conMod)})!`);
+      }
+    };
+
+    document.getElementById('btn-long-rest').onclick = () => {
+      if (!confirm('Concluir Descanso Longo? (Restaura PV, espaços de magia e Dados de Vida)')) return;
+      char.hp.current = char.hp.max;
+      char.hp.temp = 0;
+      char.deathSaves = { successes: 0, failures: 0 };
+      char.hitDiceUsed = 0;
+      if (Array.isArray(char.spellSlots)) char.spellSlots.forEach(s => { s.used = 0; });
+      if (char.speciesId === 'humano') char.heroicInspiration = true;
+      saveChar(char);
+      AppUtils.toast('Descanso Longo concluído!');
+    };
+
+    document.getElementById('btn-insp-toggle').onclick = () => {
       char.heroicInspiration = !char.heroicInspiration;
       saveChar(char);
-      renderCurrentTab();
     };
 
-    // Death saves listeners
-    if (char.hp.current <= 0) {
-      const dsRoll = document.getElementById('btn-roll-death-save');
-      if (dsRoll) {
-        dsRoll.onclick = () => {
-          Dice.rollD20({
-            title: 'Teste contra a Morte',
-            bonus: 0,
-            detail: '10+ = Sucesso | 9- = Falha | 20 = Recupera 1 PV | 1 = 2 Falhas'
-          });
-        };
-      }
-      el.querySelectorAll('.ds-toggle').forEach(btn => {
-        btn.onclick = () => {
-          const type = btn.dataset.type;
-          const idx = Number(btn.dataset.idx);
-          char.deathSaves = char.deathSaves || { successes: 0, failures: 0 };
-          char.deathSaves[type] = char.deathSaves[type] === idx ? idx - 1 : idx;
-          saveChar(char);
-          renderCurrentTab();
-        };
-      });
+    const rollDeathBtn = document.getElementById('btn-roll-death');
+    if (rollDeathBtn) {
+      rollDeathBtn.onclick = () => Dice.rollD20({ title: 'Salvaguarda contra Morte', modifier: 0, subtitle: '10+ sucesso • 9- falha • 20 volta com 1 PV' });
+    }
+    const dsSucc = document.getElementById('btn-ds-succ');
+    if (dsSucc) {
+      dsSucc.onclick = () => {
+        char.deathSaves = char.deathSaves || { successes: 0, failures: 0 };
+        char.deathSaves.successes = (char.deathSaves.successes + 1) % 4;
+        saveChar(char);
+      };
+    }
+    const dsFail = document.getElementById('btn-ds-fail');
+    if (dsFail) {
+      dsFail.onclick = () => {
+        char.deathSaves = char.deathSaves || { successes: 0, failures: 0 };
+        char.deathSaves.failures = (char.deathSaves.failures + 1) % 4;
+        saveChar(char);
+      };
     }
 
-    document.getElementById('btn-edit-abilities').onclick = () => openEditAbilitiesModal(char);
+    document.getElementById('box-ac').onclick = () => openAcModal(char, acObj);
+    document.getElementById('box-init').onclick = () => {
+      const hasAssassinar = (char.features || []).some(f => /assassinar/i.test(f.name || ''));
+      Dice.rollD20({
+        title: 'Iniciativa',
+        modifier: initBonus,
+        subtitle: char.hasAlertFeat ? 'Inclui Bônus de Proficiência (Talento Alerta)' : 'Modificador de Destreza',
+        initialMode: hasAssassinar ? 'adv' : 'normal',
+        note: hasAssassinar ? 'Assassinar: Vantagem automática na Iniciativa!' : ''
+      });
+    };
 
-    el.querySelectorAll('.roll-ability').forEach(btn => {
+    document.getElementById('btn-edit-abilities').onclick = () => openAbilitiesModal(char);
+    document.getElementById('btn-edit-skills').onclick = () => openSkillsModal(char);
+
+    el.querySelectorAll('.roll-ability').forEach(row => {
+      row.onclick = () => {
+        const ab = DND55.getAbilityById(row.dataset.ab);
+        Dice.rollD20({ title: `Teste de ${ab.name}`, modifier: CharRules.getAbilityMod(char, ab.id) });
+      };
+    });
+
+    el.querySelectorAll('.roll-save').forEach(btn => {
       btn.onclick = () => {
         const ab = DND55.getAbilityById(btn.dataset.ab);
-        const mod = CharRules.getAbilityMod(char, ab.id);
-        Dice.rollD20({
-          title: `Teste de ${ab.name}`,
-          bonus: mod,
-          detail: `${ab.name} ${char.abilities[ab.id]} (${DND55.formatMod(mod)})`
-        });
+        Dice.rollD20({ title: `Salvaguarda de ${ab.name}`, modifier: CharRules.getSaveBonus(char, ab.id) });
       };
     });
 
-    el.querySelectorAll('[data-save]').forEach(btn => {
-      btn.onclick = () => {
-        const ab = DND55.getAbilityById(btn.dataset.save);
-        const mod = CharRules.getAbilityMod(char, ab.id);
-        const isProf = (char.saveProfs || []).includes(ab.id);
-        const total = CharRules.getSaveBonus(char, ab.id);
-        Dice.rollD20({
-          title: `TR de ${ab.name}`,
-          bonus: total,
-          detail: `${ab.short} (${DND55.formatMod(mod)})${isProf ? ` + Prof (+${pb})` : ''}`
-        });
-      };
-    });
-
-    document.getElementById('btn-toggle-edit-skills').onclick = () => {
-      editingSkills = !editingSkills;
-      renderCurrentTab();
-    };
-
-    el.querySelectorAll('.skill-row').forEach(row => {
+    el.querySelectorAll('.roll-skill').forEach(row => {
       row.onclick = () => {
-        const skId = row.dataset.skill;
-        if (editingSkills) {
-          cycleSkillProf(char, skId);
-        } else {
-          const sk = DND55.getSkillById(skId);
-          const bonus = CharRules.getSkillBonus(char, skId);
-          const isExp = (char.skillExpertise || []).includes(skId);
-          const isProf = (char.skillProfs || []).includes(skId);
-          const tag = isExp ? 'Especialista (2x Prof)' : (isProf ? 'Proficiente' : 'Sem proficiência');
-          Dice.rollD20({
-            title: sk.name,
-            bonus,
-            detail: `${DND55.getAbilityById(sk.ability).short} • ${tag}`
-          });
-        }
+        const sk = DND55.getSkillById(row.dataset.sk);
+        Dice.rollD20({ title: sk.name, modifier: CharRules.getSkillBonus(char, sk.id), subtitle: `Atributo: ${DND55.getAbilityById(sk.ability).name}` });
       };
     });
   }
 
-  function renderDeathSavesCard(char) {
-    const ds = char.deathSaves || { successes: 0, failures: 0 };
-    return `
-      <div class="card" style="border-color:var(--danger);">
-        <div class="card-header">
-          <h3 style="color:#fca5a5;">💀 Testes contra a Morte</h3>
-          <button class="btn btn-danger btn-sm" id="btn-roll-death-save">Rolar d20</button>
-        </div>
-        <div class="row" style="justify-content:space-between;">
-          <div>
-            <span class="subtitle">Sucessos:</span>
-            <div class="row-wrap" style="margin-top:4px;">
-              ${[1, 2, 3].map(i => `<button class="btn btn-sm ds-toggle ${ds.successes >= i ? 'btn-green' : 'btn-secondary'}" data-type="successes" data-idx="${i}">✓</button>`).join('')}
-            </div>
-          </div>
-          <div>
-            <span class="subtitle">Falhas:</span>
-            <div class="row-wrap" style="margin-top:4px;">
-              ${[1, 2, 3].map(i => `<button class="btn btn-sm ds-toggle ${ds.failures >= i ? 'btn-danger' : 'btn-secondary'}" data-type="failures" data-idx="${i}">✕</button>`).join('')}
-            </div>
-          </div>
-        </div>
-      </div>
-    `;
-  }
+  // ==================== ABA 2: COMBATE & MAGIAS ====================
 
-  function applyHpDelta(char, delta) {
-    if (delta < 0) {
-      let dmg = Math.abs(delta);
-      if (char.hp.temp > 0) {
-        const absorbed = Math.min(char.hp.temp, dmg);
-        char.hp.temp -= absorbed;
-        dmg -= absorbed;
-      }
-      char.hp.current = Math.max(0, char.hp.current - dmg);
-    } else {
-      char.hp.current = Math.min(char.hp.max, char.hp.current + delta);
-      if (char.hp.current > 0) {
-        char.deathSaves = { successes: 0, failures: 0 };
-      }
-    }
-    saveChar(char);
-    renderCurrentTab();
-  }
-
-  function cycleSkillProf(char, skId) {
-    char.skillProfs = char.skillProfs || [];
-    char.skillExpertise = char.skillExpertise || [];
-    const isProf = char.skillProfs.includes(skId);
-    const isExp = char.skillExpertise.includes(skId);
-
-    if (!isProf && !isExp) {
-      char.skillProfs.push(skId);
-    } else if (isProf && !isExp) {
-      char.skillExpertise.push(skId);
-    } else {
-      char.skillProfs = char.skillProfs.filter(x => x !== skId);
-      char.skillExpertise = char.skillExpertise.filter(x => x !== skId);
-    }
-    saveChar(char);
-    renderCurrentTab();
-  }
-
-  // ==================== ABA 2: COMBATE, MAGIAS & HABILIDADES ====================
-
-  function renderCombatTab(el, char) {
+  function renderCombat(el, char) {
     const equippedWeapons = (char.items || []).filter(i => i.type === 'weapon' && i.equipped);
-    const strMod = CharRules.getAbilityMod(char, 'str');
-    const dexMod = CharRules.getAbilityMod(char, 'dex');
-    const pb = CharRules.getProfBonus(char);
-    const isMonk = char.classId === 'monge';
-    const isRogue = char.classId === 'ladino';
     const spellStats = CharRules.getSpellStats(char);
+    const activeSlots = (char.spellSlots || []).filter(s => s.max > 0);
+    const isRogue = char.classId === 'ladino' || /ladino/i.test(char.className || '');
+    const sneakDice = `${Math.ceil((char.level || 1) / 2)}d6`;
 
-    // Ataque desarmado automático
-    const unarmedMod = isMonk ? Math.max(strMod, dexMod) : strMod;
-    const unarmedAtk = unarmedMod + pb;
-    let unarmedDmgFormula = `${Math.max(1, 1 + strMod)}`;
-    let unarmedDice = null;
-    if (isMonk) {
-      const mDie = char.level >= 17 ? '1d12' : char.level >= 11 ? '1d10' : char.level >= 5 ? '1d8' : '1d6';
-      unarmedDice = mDie;
-      unarmedDmgFormula = `${mDie} ${DND55.formatMod(unarmedMod)}`;
+    // Defaults inteligentes para Ataque Duplo
+    if (equippedWeapons.length > 0) {
+      const lightWeapons = equippedWeapons.filter(w => CharRules.getWeaponStats(char, w).isLight);
+      const pool = lightWeapons.length ? lightWeapons : equippedWeapons;
+      if (!equippedWeapons.some(w => w.id === dualMainId)) {
+        dualMainId = pool[0].id;
+      }
+      if (!equippedWeapons.some(w => w.id === dualOffId)) {
+        const mainW = equippedWeapons.find(w => w.id === dualMainId);
+        if (mainW && (Number(mainW.qty) || 1) >= 2) dualOffId = mainW.id;
+        else if (pool.length >= 2) dualOffId = pool[1].id;
+        else dualOffId = pool[0].id;
+      }
     }
 
-    const sneakDice = isRogue ? `${Math.ceil((char.level || 1) / 2)}d6` : null;
+    const mainDualW = equippedWeapons.find(w => w.id === dualMainId);
+    const offDualW = equippedWeapons.find(w => w.id === dualOffId);
+    const mainDualStats = mainDualW ? CharRules.getWeaponStats(char, mainDualW) : null;
+    const offDualStats = offDualW ? CharRules.getWeaponStats(char, offDualW) : null;
 
     el.innerHTML = `
-      <div class="card-header">
-        <div class="section-title" style="margin:0;">Armas Equipadas & Ataques</div>
-        <button class="btn btn-gold btn-sm" id="btn-combat-add-weapon">+ Nova Arma</button>
+      <div class="card">
+        <div class="card-header" style="margin-bottom:8px;">
+          <h3>⚔️ Armas Equipadas</h3>
+          <button type="button" id="btn-combat-add-wpn" class="btn btn-secondary btn-sm">+ Arma</button>
+        </div>
+
+        ${equippedWeapons.length === 0 ? `
+          <p class="subtitle">Nenhuma arma equipada. Equipe ou crie armas na aba <strong>Itens</strong>.</p>
+          <button type="button" id="btn-unarmed" class="btn btn-secondary btn-sm" style="margin-top:8px;">👊 Ataque Desarmado</button>
+        ` : equippedWeapons.map(w => {
+          const st = CharRules.getWeaponStats(char, w);
+          return `
+            <div style="padding:10px 12px; border-radius:10px; background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.08); margin-bottom:8px;">
+              <div class="card-header">
+                <div>
+                  <strong>${AppUtils.esc(w.name)}</strong> ${(Number(w.qty) || 1) > 1 ? `<span class="tag">×${w.qty}</span>` : ''}
+                  <div class="subtitle">${st.abilityShort} • ${AppUtils.esc(st.damageFormula)} ${AppUtils.esc(st.damageType)}</div>
+                </div>
+                ${st.mastery.id !== 'nenhuma' ? `<span class="tag gold">${AppUtils.esc(st.mastery.name)}</span>` : ''}
+              </div>
+              ${st.mastery.id !== 'nenhuma' ? `<p class="subtitle" style="margin-top:4px; font-size:12px;">${AppUtils.esc(st.mastery.desc)}</p>` : ''}
+              ${w.properties ? `<p class="subtitle" style="font-size:12px; margin-top:2px;">${AppUtils.esc(w.properties)}</p>` : ''}
+
+              <div class="row-wrap" style="margin-top:8px; gap:6px;">
+                <button type="button" class="btn btn-primary btn-sm wpn-atk" data-id="${w.id}" style="flex:1;">
+                  ⚔️ Atacar (${DND55.formatMod(st.attackBonus)})
+                </button>
+                <button type="button" class="btn btn-secondary btn-sm wpn-dmg" data-id="${w.id}" style="flex:1;">
+                  🩸 Dano (${AppUtils.esc(st.damageFormula)})
+                </button>
+                ${st.isThrown ? `
+                  <button type="button" class="btn btn-gold btn-sm wpn-throw" data-id="${w.id}">
+                    🎯 Arremessar
+                  </button>
+                ` : ''}
+              </div>
+            </div>
+          `;
+        }).join('')}
       </div>
 
-      ${equippedWeapons.length === 0 ? `
-        <div class="card">
-          <p class="subtitle">Nenhuma arma equipada no momento. Adicione ou equipe uma arma na aba <strong>Itens</strong> para calcular ataque e dano automaticamente.</p>
-        </div>
-      ` : equippedWeapons.map(item => {
-        const ws = CharRules.getWeaponStats(char, item);
-        return `
-          <div class="card">
-            <div class="card-header" style="margin-bottom:6px;">
-              <div>
-                <strong>${AppUtils.esc(item.name)}</strong>
-                ${item.magicBonus ? `<span class="tag gold">${DND55.formatMod(item.magicBonus)}</span>` : ''}
-                <div class="subtitle">${ws.abilityShort}${item.proficient !== false ? ' + Prof' : ''}${item.properties ? ` • ${AppUtils.esc(item.properties)}` : ''}</div>
-              </div>
-              ${ws.mastery.id !== 'nenhuma' ? `<span class="tag gold">${AppUtils.esc(ws.mastery.name)}</span>` : ''}
+      ${equippedWeapons.length > 0 ? `
+        <div class="card" style="border-color:var(--gold);">
+          <div class="card-header" style="margin-bottom:8px;">
+            <h3>⚔️ Ataque Duplo (Duas Armas)</h3>
+            <span class="tag gold">2 Mãos</span>
+          </div>
+          <div class="row">
+            <div class="form-group">
+              <label>Mão Principal</label>
+              <select id="dual-main-sel">
+                ${equippedWeapons.map(w => `<option value="${w.id}" ${w.id === dualMainId ? 'selected' : ''}>${AppUtils.esc(w.name)}</option>`).join('')}
+              </select>
             </div>
-            ${ws.mastery.id !== 'nenhuma' ? `<p class="subtitle" style="margin-bottom:8px;">⚡ ${AppUtils.esc(ws.mastery.desc)}</p>` : ''}
-            <div class="row" style="gap:8px;">
-              <button class="btn btn-primary btn-sm wpn-atk" data-id="${item.id}">
-                🎯 Ataque (${DND55.formatMod(ws.attackBonus)})
-              </button>
-              <button class="btn btn-secondary btn-sm wpn-dmg" data-id="${item.id}">
-                💥 ${AppUtils.esc(ws.damageFormula)} ${AppUtils.esc(ws.damageType)}
-              </button>
+            <div class="form-group">
+              <label>2ª Mão</label>
+              <select id="dual-off-sel">
+                ${equippedWeapons.map(w => `<option value="${w.id}" ${w.id === dualOffId ? 'selected' : ''}>${AppUtils.esc(w.name)}</option>`).join('')}
+              </select>
             </div>
           </div>
-        `;
-      }).join('')}
 
-      ${sneakDice ? `
-        <div class="list-row clickable" id="btn-sneak-attack" style="border-color:var(--gold);">
-          <div>
-            <strong>🗡️ Ataque Furtivo (Ladino Nv.${char.level})</strong>
-            <div class="subtitle">1x por turno com Vantagem ou aliado a 1,5m</div>
+          <label class="check-item" style="margin-bottom:6px;">
+            <input type="checkbox" id="cb-twf-style" ${char.twoWeaponStyle ? 'checked' : ''}>
+            <div>
+              <strong>Estilo: Combate com Duas Armas</strong>
+              <div class="subtitle">Desmarcado = 2ª mão NÃO soma mod. de atributo no dano.</div>
+            </div>
+          </label>
+
+          <label class="check-item" style="margin-bottom:10px;">
+            <input type="checkbox" id="cb-dual-thrown" ${dualThrown ? 'checked' : ''}>
+            <span>🎯 Arremessar as duas armas</span>
+          </label>
+
+          ${mainDualStats && offDualStats ? `
+            <div class="subtitle" style="margin-bottom:10px;">
+              1º: <strong>${AppUtils.esc(mainDualStats.attackFormula)}</strong> | Dano <strong>${AppUtils.esc(mainDualStats.damageFormula)}</strong><br>
+              2º: <strong>${AppUtils.esc(offDualStats.attackFormula)}</strong> | Dano <strong>${AppUtils.esc(offDualStats.offhandDamageFormula)}</strong>
+            </div>
+          ` : ''}
+
+          <button type="button" id="btn-roll-dual" class="btn btn-gold btn-block">
+            ${dualThrown ? '🎯 Rolar Ataque Duplo (Arremesso)' : '⚔️ Rolar Ataque Duplo'}
+          </button>
+        </div>
+      ` : ''}
+
+      ${isRogue ? `
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3>🗡️ Ataque Furtivo (${sneakDice})</h3>
+              <p class="subtitle">1x/turno com Vantagem ou aliado a 1,5m</p>
+            </div>
+            <div class="row" style="gap:6px; width:auto;">
+              <button type="button" id="btn-sneak-normal" class="btn btn-primary btn-sm">${sneakDice}</button>
+              <button type="button" id="btn-sneak-crit" class="btn btn-gold btn-sm">💥 Crít</button>
+            </div>
           </div>
-          <span class="bonus-pill">+${sneakDice}</span>
         </div>
       ` : ''}
 
       <div class="card">
-        <div class="card-header" style="margin-bottom:6px;">
-          <div>
-            <strong>👊 Ataque Desarmado</strong>
-            <div class="subtitle">${isMonk ? 'Artes Marciais (FOR ou DES)' : 'FOR + Prof • Empurrar / Agarrar'}</div>
-          </div>
+        <div class="card-header">
+          <h3>✨ Conjuração & Magias</h3>
+          <button type="button" id="btn-cfg-spells" class="btn btn-secondary btn-sm">Configurar</button>
         </div>
-        <div class="row" style="gap:8px;">
-          <button class="btn btn-secondary btn-sm" id="btn-unarmed-atk">🎯 Ataque (${DND55.formatMod(unarmedAtk)})</button>
-          <button class="btn btn-secondary btn-sm" id="btn-unarmed-dmg">💥 Dano (${unarmedDmgFormula})</button>
-        </div>
-      </div>
 
-      <!-- CONJURAÇÃO -->
-      <div class="card-header" style="margin-top:16px;">
-        <div class="section-title" style="margin:0;">Conjuração & Espaços</div>
-        <button class="btn btn-ghost btn-sm" id="btn-config-spells">Configurar</button>
-      </div>
-
-      ${spellStats ? renderSpellsCard(char, spellStats) : `
-        <div class="card">
-          <p class="subtitle">Sem atributo de conjuração ativo. Toque em <strong>Configurar</strong> se ganhar magias por subclasse, talento ou item.</p>
-        </div>
-      `}
-
-      <!-- HABILIDADES E TRAÇOS -->
-      <div class="card-header" style="margin-top:16px;">
-        <div class="section-title" style="margin:0;">Habilidades & Traços</div>
-        <button class="btn btn-gold btn-sm" id="btn-add-feature">+ Adicionar</button>
-      </div>
-
-      ${(char.features || []).length === 0 ? `
-        <div class="card"><p class="subtitle">Nenhuma habilidade registrada.</p></div>
-      ` : (char.features || []).map(f => `
-        <div class="card" style="padding:11px 13px;">
-          <div class="card-header" style="margin-bottom:${f.desc ? '6px' : '0'};">
-            <div>
-              <strong>${AppUtils.esc(f.name)}</strong>
-              ${f.source ? `<span class="tag" style="margin-left:6px;">${AppUtils.esc(f.source)}</span>` : ''}
+        ${spellStats ? `
+          <div class="row" style="margin:10px 0; gap:8px;">
+            <div style="flex:1; text-align:center; padding:8px; border-radius:8px; background:rgba(255,255,255,0.03);">
+              <div class="subtitle">CD Magia (${spellStats.abilityShort})</div>
+              <strong style="font-size:20px; color:var(--gold);">${spellStats.dc}</strong>
             </div>
-            <button class="btn btn-ghost btn-sm edit-feat-btn" data-id="${f.id}">Editar</button>
+            <button type="button" id="btn-spell-atk" style="flex:1; text-align:center; padding:8px; border-radius:8px; background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.12); color:inherit; cursor:pointer;">
+              <div class="subtitle">Ataque Mágico</div>
+              <strong style="font-size:20px;">${DND55.formatMod(spellStats.attackBonus)}</strong>
+            </button>
           </div>
-          ${f.desc ? `<p class="subtitle" style="white-space:pre-wrap;">${AppUtils.esc(f.desc)}</p>` : ''}
+
+          ${activeSlots.length ? `
+            <div style="margin:10px 0;">
+              ${activeSlots.map(s => {
+                const left = Math.max(0, s.max - (s.used || 0));
+                return `
+                  <div class="list-row">
+                    <strong>${s.level}º Círculo</strong>
+                    <div style="display:flex; align-items:center; gap:6px;">
+                      <button type="button" class="btn btn-sm btn-secondary slot-use" data-lvl="${s.level}">Gastar</button>
+                      <span class="tag gold">${left} / ${s.max}</span>
+                      <button type="button" class="btn btn-sm btn-secondary slot-rec" data-lvl="${s.level}">+</button>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          ` : ''}
+
+          <div class="form-group" style="margin-top:8px;">
+            <label>Truques & Magias Preparadas</label>
+            <textarea id="spells-notes-box" rows="4" placeholder="Anote seus truques e magias...">${AppUtils.esc(char.spellsNotes || '')}</textarea>
+          </div>
+        ` : '<p class="subtitle" style="margin-top:8px;">Toque em <strong>Configurar</strong> se o personagem lançar magias (ou possuir Iniciado em Magia).</p>'}
+      </div>
+
+      <div class="card">
+        <div class="card-header" style="margin-bottom:8px;">
+          <h3>⭐ Habilidades & Traços</h3>
+          <button type="button" id="btn-add-feature" class="btn btn-secondary btn-sm">+ Adicionar</button>
         </div>
-      `).join('')}
+
+        ${(char.features || []).length === 0 ? '<p class="subtitle">Nenhuma habilidade registrada.</p>' : (char.features || []).map(f => {
+          const descText = CharRules.resolveFeatureDesc(char, f);
+          return `
+            <div style="padding:10px 0; border-bottom:1px solid rgba(255,255,255,0.08);">
+              <div class="card-header" style="align-items:flex-start;">
+                <div>
+                  <strong>${AppUtils.esc(f.name)}</strong>
+                  ${f.source ? `<span class="tag" style="margin-left:4px;">${AppUtils.esc(f.source)}</span>` : ''}
+                </div>
+                <div style="display:flex; gap:4px;">
+                  <button type="button" class="btn btn-ghost btn-sm feat-edit" data-id="${f.id}">Editar</button>
+                  <button type="button" class="btn btn-ghost btn-sm feat-del" data-id="${f.id}">✕</button>
+                </div>
+              </div>
+              ${descText ? `<p class="subtitle" style="margin-top:4px; line-height:1.45;">${AppUtils.esc(descText)}</p>` : ''}
+            </div>
+          `;
+        }).join('')}
+      </div>
     `;
 
-    // Listeners de combate
-    document.getElementById('btn-combat-add-weapon').onclick = () => {
-      if (window.Inventory && Inventory.openItemModal) {
-        Inventory.openItemModal(char, null, () => renderCurrentTab(), 'weapon');
-      } else {
-        AppUtils.toast('Adicione o arquivo js/inventory.js na Etapa 6.');
-      }
-    };
+    // Eventos de Armas
+    document.getElementById('btn-combat-add-wpn').onclick = () => Inventory.openItemModal(char, null, () => saveChar(char));
+
+    const unarmed = document.getElementById('btn-unarmed');
+    if (unarmed) {
+      unarmed.onclick = () => {
+        const strMod = CharRules.getAbilityMod(char, 'str');
+        const pb = CharRules.getProfBonus(char);
+        Dice.rollD20({
+          title: 'Ataque Desarmado',
+          modifier: strMod + pb,
+          isAttack: true,
+          damageConfig: { title: 'Dano Desarmado', diceFormula: '1', bonus: strMod, damageType: 'Contundente' }
+        });
+      };
+    }
 
     el.querySelectorAll('.wpn-atk').forEach(btn => {
       btn.onclick = () => {
-        const item = (char.items || []).find(i => i.id === btn.dataset.id);
-        if (!item) return;
-        const ws = CharRules.getWeaponStats(char, item);
+        const w = equippedWeapons.find(x => x.id === btn.dataset.id);
+        if (!w) return;
+        const st = CharRules.getWeaponStats(char, w);
         Dice.rollD20({
-          title: `Ataque: ${item.name}`,
-          bonus: ws.attackBonus,
-          detail: `${ws.abilityShort} (${DND55.formatMod(ws.abMod)})${ws.prof ? ` + Prof (+${ws.prof})` : ''}${ws.magic ? ` + Mágico (${DND55.formatMod(ws.magic)})` : ''}`
+          title: `Ataque — ${w.name}`,
+          modifier: st.attackBonus,
+          subtitle: `${st.abilityShort} ${DND55.formatMod(st.abMod)} + Prof ${DND55.formatMod(st.prof)}${st.magic ? ` + Mág ${DND55.formatMod(st.magic)}` : ''}`,
+          isAttack: true,
+          note: st.mastery.id !== 'nenhuma' ? `Maestria (${st.mastery.name}): ${st.mastery.desc}` : '',
+          damageConfig: {
+            title: `Dano — ${w.name}`,
+            diceFormula: st.damageDice,
+            bonus: st.damageBonus,
+            damageType: st.damageType
+          }
         });
       };
     });
 
     el.querySelectorAll('.wpn-dmg').forEach(btn => {
       btn.onclick = () => {
-        const item = (char.items || []).find(i => i.id === btn.dataset.id);
-        if (!item) return;
-        const ws = CharRules.getWeaponStats(char, item);
-        Dice.rollExpression({
-          title: `Dano: ${item.name} (${ws.damageType})`,
-          formula: ws.damageFormula,
-          detail: `${ws.damageDice} + ${ws.abilityShort} (${DND55.formatMod(ws.abMod)})${ws.magic ? ` + Mágico (${DND55.formatMod(ws.magic)})` : ''}`,
-          allowCrit: true
+        const w = equippedWeapons.find(x => x.id === btn.dataset.id);
+        if (!w) return;
+        const st = CharRules.getWeaponStats(char, w);
+        Dice.rollDamage({
+          title: `Dano — ${w.name}`,
+          diceFormula: st.damageDice,
+          bonus: st.damageBonus,
+          damageType: st.damageType
         });
       };
     });
 
-    const sneakBtn = document.getElementById('btn-sneak-attack');
-    if (sneakBtn) {
-      sneakBtn.onclick = () => {
-        Dice.rollExpression({
-          title: 'Dano: Ataque Furtivo',
-          formula: sneakDice,
-          detail: `Ladino Nível ${char.level} — Some ao dano da arma`,
-          allowCrit: true
+    el.querySelectorAll('.wpn-throw').forEach(btn => {
+      btn.onclick = () => {
+        const w = equippedWeapons.find(x => x.id === btn.dataset.id);
+        if (!w) return;
+        const st = CharRules.getWeaponStats(char, w);
+        Dice.rollD20({
+          title: `Arremesso — ${w.name}`,
+          modifier: st.attackBonus,
+          subtitle: `Mesma rolagem do ataque corpo a corpo (${st.abilityShort})`,
+          isAttack: true,
+          note: 'Alcance normal até 6m; longo (6m–18m) com Desvantagem.',
+          damageConfig: {
+            title: `Dano de Arremesso — ${w.name}`,
+            diceFormula: st.damageDice,
+            bonus: st.damageBonus,
+            damageType: st.damageType
+          }
         });
       };
+    });
+
+    // Eventos Ataque Duplo
+    const dmSel = document.getElementById('dual-main-sel');
+    const doSel = document.getElementById('dual-off-sel');
+    const twfCb = document.getElementById('cb-twf-style');
+    const dtCb = document.getElementById('cb-dual-thrown');
+    const dualBtn = document.getElementById('btn-roll-dual');
+
+    if (dmSel) dmSel.onchange = () => { dualMainId = dmSel.value; renderCombat(el, char); };
+    if (doSel) doSel.onchange = () => { dualOffId = doSel.value; renderCombat(el, char); };
+    if (twfCb) twfCb.onchange = () => { char.twoWeaponStyle = twfCb.checked; saveChar(char); };
+    if (dtCb) dtCb.onchange = () => { dualThrown = dtCb.checked; renderCombat(el, char); };
+    if (dualBtn && mainDualW && offDualW) {
+      dualBtn.onclick = () => Dice.rollDualAttack({ char, mainWeapon: mainDualW, offWeapon: offDualW, isThrown: dualThrown });
     }
 
-    document.getElementById('btn-unarmed-atk').onclick = () => {
-      Dice.rollD20({ title: 'Ataque Desarmado', bonus: unarmedAtk, detail: `Atributo + Prof (+${pb})` });
-    };
-    document.getElementById('btn-unarmed-dmg').onclick = () => {
-      if (unarmedDice) {
-        Dice.rollExpression({ title: 'Dano Desarmado (Artes Marciais)', formula: unarmedDmgFormula, detail: 'Contundente', allowCrit: true });
-      } else {
-        AppUtils.toast(`Dano Desarmado fixo: ${unarmedDmgFormula} Contundente.`);
-      }
-    };
+    // Ataque Furtivo
+    const snNorm = document.getElementById('btn-sneak-normal');
+    const snCrit = document.getElementById('btn-sneak-crit');
+    if (snNorm) snNorm.onclick = () => Dice.rollDamage({ title: 'Ataque Furtivo', diceFormula: sneakDice, bonus: 0, damageType: 'Mesmo tipo da arma', isCrit: false });
+    if (snCrit) snCrit.onclick = () => Dice.rollDamage({ title: 'Ataque Furtivo (Crítico)', diceFormula: sneakDice, bonus: 0, damageType: 'Mesmo tipo da arma', isCrit: true });
 
-    document.getElementById('btn-config-spells').onclick = () => openSpellConfigModal(char);
-
-    if (spellStats) {
-      const spAtkBtn = document.getElementById('btn-spell-atk');
-      if (spAtkBtn) {
-        spAtkBtn.onclick = () => {
-          Dice.rollD20({
-            title: 'Ataque Mágico',
-            bonus: spellStats.attackBonus,
-            detail: `${spellStats.abilityShort} (${DND55.formatMod(spellStats.mod)}) + Prof (+${pb})`
-          });
-        };
-      }
-
-      el.querySelectorAll('.slot-btn').forEach(btn => {
-        btn.onclick = () => {
-          const lvl = Number(btn.dataset.lvl);
-          const idx = Number(btn.dataset.idx);
-          const slot = char.spellSlots.find(s => s.level === lvl);
-          if (!slot) return;
-          slot.used = slot.used >= idx ? idx - 1 : idx;
-          saveChar(char);
-          renderCurrentTab();
-        };
-      });
-
-      const spNotes = document.getElementById('spell-notes-area');
-      if (spNotes) {
-        spNotes.onblur = () => {
-          char.spellsNotes = spNotes.value;
-          saveChar(char);
-        };
-      }
+    // Conjuração
+    document.getElementById('btn-cfg-spells').onclick = () => openSpellConfigModal(char);
+    const spAtk = document.getElementById('btn-spell-atk');
+    if (spAtk && spellStats) {
+      spAtk.onclick = () => Dice.rollD20({ title: 'Ataque Mágico', modifier: spellStats.attackBonus, isAttack: true, subtitle: `${spellStats.abilityName} + Proficiência` });
+    }
+    el.querySelectorAll('.slot-use').forEach(btn => {
+      btn.onclick = () => {
+        const s = char.spellSlots.find(x => x.level === Number(btn.dataset.lvl));
+        if (s && s.used < s.max) { s.used += 1; saveChar(char); }
+      };
+    });
+    el.querySelectorAll('.slot-rec').forEach(btn => {
+      btn.onclick = () => {
+        const s = char.spellSlots.find(x => x.level === Number(btn.dataset.lvl));
+        if (s && s.used > 0) { s.used -= 1; saveChar(char); }
+      };
+    });
+    const spNotes = document.getElementById('spells-notes-box');
+    if (spNotes) {
+      spNotes.onblur = () => { char.spellsNotes = spNotes.value; StorageAPI.save(char); };
     }
 
+    // Habilidades & Traços
     document.getElementById('btn-add-feature').onclick = () => openFeatureModal(char, null);
-    el.querySelectorAll('.edit-feat-btn').forEach(btn => {
-      btn.onclick = () => openFeatureModal(char, btn.dataset.id);
+    el.querySelectorAll('.feat-edit').forEach(btn => {
+      btn.onclick = () => {
+        const f = (char.features || []).find(x => x.id === btn.dataset.id);
+        if (f) openFeatureModal(char, f);
+      };
+    });
+    el.querySelectorAll('.feat-del').forEach(btn => {
+      btn.onclick = () => {
+        const f = (char.features || []).find(x => x.id === btn.dataset.id);
+        if (f && confirm(`Remover "${f.name}"?`)) {
+          char.features = char.features.filter(x => x.id !== f.id);
+          saveChar(char);
+        }
+      };
     });
   }
 
-  function renderSpellsCard(char, sp) {
-    const activeSlots = (char.spellSlots || []).filter(s => s.max > 0);
-    return `
-      <div class="card">
-        <div class="row" style="margin-bottom:12px;">
-          <div class="stat-box">
-            <div class="stat-label">Atributo</div>
-            <div class="stat-value" style="font-size:17px;">${sp.abilityShort}</div>
-          </div>
-          <div class="stat-box">
-            <div class="stat-label">CD Magia</div>
-            <div class="stat-value">${sp.dc}</div>
-          </div>
-          <div class="stat-box clickable" id="btn-spell-atk">
-            <div class="stat-label">Ataque</div>
-            <div class="stat-value">${DND55.formatMod(sp.attackBonus)}</div>
-            <div class="stat-sub">Rolar</div>
-          </div>
-        </div>
+  // ==================== ABA 5: PERFIL & PROGRESSÃO ====================
 
-        ${activeSlots.length > 0 ? activeSlots.map(s => `
-          <div class="list-row" style="margin-bottom:6px;">
-            <strong>${s.level}º Círculo</strong>
-            <div class="row-wrap" style="gap:5px;">
-              ${Array.from({ length: s.max }, (_, idx) => {
-                const used = (idx + 1) <= s.used;
-                return `<button class="btn btn-sm slot-btn ${used ? 'btn-ghost' : 'btn-gold'}" data-lvl="${s.level}" data-idx="${idx + 1}" style="padding:4px 9px;">${used ? '✕' : '●'}</button>`;
-              }).join('')}
-            </div>
-          </div>
-        `).join('') : `<p class="subtitle" style="margin-bottom:8px;">Toque em <strong>Configurar</strong> para definir seus Espaços de Magia por círculo.</p>`}
-
-        <div class="form-group" style="margin-top:10px; margin-bottom:0;">
-          <label>Truques & Magias Preparadas</label>
-          <textarea id="spell-notes-area" placeholder="Anote seus truques, magias preparadas e efeitos...">${AppUtils.esc(char.spellsNotes || '')}</textarea>
-        </div>
-      </div>
-    `;
-  }
-
-  // ==================== ABA 5: PERFIL, XP & SUBIR DE NÍVEL ====================
-
-  function renderBioTab(el, char) {
+  function renderBio(el, char) {
     const curXp = Number(char.xp) || 0;
-    const nextXp = DND55.getNextLevelXp(char.level);
-    const prevXp = DND55.XP_TABLE[Math.max(0, (char.level || 1) - 1)] || 0;
-    const xpPct = char.level >= 20 ? 100 : Math.max(0, Math.min(100, Math.round(((curXp - prevXp) / Math.max(1, nextXp - prevXp)) * 100)));
-    const readyToLevel = char.level < 20 && curXp >= nextXp;
+    const nextXp = DND55.getNextLevelXp(char.level || 1);
+    const xpPct = nextXp > 0 ? Math.min(100, Math.round((curXp / nextXp) * 100)) : 100;
 
     el.innerHTML = `
-      <!-- XP E NÍVEL -->
-      <div class="card" style="${readyToLevel ? 'border-color:var(--gold);' : ''}">
+      <div class="card">
         <div class="card-header">
           <div>
-            <h3>Nível ${char.level} ${readyToLevel ? '✨ Pronto para subir!' : ''}</h3>
-            <span class="subtitle">XP: <strong>${curXp.toLocaleString('pt-BR')}</strong> ${char.level < 20 ? `/ ${nextXp.toLocaleString('pt-BR')}` : '(Nível Máximo)'}</span>
+            <h3>⭐ Nível ${char.level || 1} & Experiência</h3>
+            <p class="subtitle">${curXp.toLocaleString('pt-BR')} / ${nextXp.toLocaleString('pt-BR')} XP</p>
           </div>
-          <span class="char-lvl-badge">Prof +${CharRules.getProfBonus(char)}</span>
+          <span class="tag gold">Prof +${CharRules.getProfBonus(char)}</span>
         </div>
-        <div class="xp-bar-track">
-          <div class="xp-bar-fill" style="width:${xpPct}%;"></div>
+        <div style="height:8px; background:rgba(255,255,255,0.08); border-radius:99px; overflow:hidden; margin:8px 0 10px;">
+          <div style="height:100%; width:${xpPct}%; background:var(--gold);"></div>
         </div>
-        <div class="row" style="margin-top:10px;">
-          <button class="btn btn-secondary btn-sm" id="btn-add-xp">+ Adicionar XP</button>
-          <button class="btn ${readyToLevel ? 'btn-gold' : 'btn-primary'} btn-sm" id="btn-level-up" ${char.level >= 20 ? 'disabled' : ''}>
-            ⬆ Subir de Nível
-          </button>
+        <div class="row" style="gap:8px;">
+          <button type="button" id="btn-add-xp" class="btn btn-secondary btn-sm">+ Adicionar XP</button>
+          <button type="button" id="btn-level-up" class="btn btn-gold btn-sm">⬆️ Subir de Nível</button>
         </div>
       </div>
 
-      <!-- IDENTIDADE -->
       <div class="card">
-        <h3 style="margin-bottom:10px;">Dados do Personagem</h3>
-        <div class="form-group">
-          <label>Nome do Personagem</label>
-          <input id="bio-name" class="input" value="${AppUtils.esc(char.name)}">
+        <h3 style="margin-bottom:10px;">📜 Identidade & Proficiências</h3>
+        <div class="form-group"><label>Nome</label><input id="bio-name" class="input" value="${AppUtils.esc(char.name || '')}"></div>
+        <div class="row">
+          <div class="form-group"><label>Classe</label><input id="bio-class" class="input" value="${AppUtils.esc(char.className || '')}"></div>
+          <div class="form-group"><label>Subclasse</label><input id="bio-sub" class="input" value="${AppUtils.esc(char.subclass || '')}" placeholder="Ex: Assassino"></div>
         </div>
         <div class="row">
-          <div class="form-group">
-            <label>Classe</label>
-            <input id="bio-class" class="input" value="${AppUtils.esc(char.className)}">
-          </div>
-          <div class="form-group">
-            <label>Subclasse</label>
-            <input id="bio-subclass" class="input" value="${AppUtils.esc(char.subclass || '')}" placeholder="Ex: Assassino, Campeão...">
-          </div>
+          <div class="form-group"><label>Espécie</label><input id="bio-sp" class="input" value="${AppUtils.esc(char.speciesName || '')}"></div>
+          <div class="form-group"><label>Antecedente</label><input id="bio-bg" class="input" value="${AppUtils.esc(char.backgroundName || '')}"></div>
         </div>
         <div class="row">
-          <div class="form-group">
-            <label>Espécie</label>
-            <input id="bio-species" class="input" value="${AppUtils.esc(char.speciesName)}">
-          </div>
-          <div class="form-group">
-            <label>Antecedente</label>
-            <input id="bio-bg" class="input" value="${AppUtils.esc(char.backgroundName)}">
-          </div>
+          <div class="form-group"><label>Desloc. (m)</label><input id="bio-speed" type="number" step="0.5" class="input" value="${char.speed || 9}"></div>
+          <div class="form-group"><label>Escuro (m)</label><input id="bio-dv" type="number" step="3" class="input" value="${char.darkvision || 0}"></div>
+          <div class="form-group"><label>Tamanho</label><input id="bio-size" class="input" value="${AppUtils.esc(char.size || 'Médio')}"></div>
         </div>
-        <div class="row">
-          <div class="form-group">
-            <label>Deslocamento (m)</label>
-            <input id="bio-speed" type="number" step="1.5" class="input" value="${char.speed || 9}">
-          </div>
-          <div class="form-group">
-            <label>Visão no Escuro (m)</label>
-            <input id="bio-dv" type="number" step="3" class="input" value="${char.darkvision || 0}">
-          </div>
-        </div>
-        <div class="form-group">
-          <label>Defesa Sem Armadura (Regra de CA)</label>
-          <select id="bio-unarmored">
-            <option value="" ${!char.unarmoredType ? 'selected' : ''}>Padrão (10 + DES)</option>
-            <option value="barbarian" ${char.unarmoredType === 'barbarian' ? 'selected' : ''}>Bárbaro (10 + DES + CON)</option>
-            <option value="monk" ${char.unarmoredType === 'monk' ? 'selected' : ''}>Monge (10 + DES + SAB)</option>
-          </select>
-        </div>
-        <button class="btn btn-gold btn-sm btn-block" id="btn-save-bio">Salvar Alterações</button>
-      </div>
-
-      <!-- PROFICIÊNCIAS E ANOTAÇÕES -->
-      <div class="card">
-        <h3 style="margin-bottom:10px;">Proficiências & Anotações</h3>
-        <div class="form-group">
-          <label>Armaduras</label>
-          <input id="bio-armors" class="input" value="${AppUtils.esc(char.armorProfs || '')}">
-        </div>
-        <div class="form-group">
-          <label>Armas</label>
-          <input id="bio-weapons" class="input" value="${AppUtils.esc(char.weaponProfs || '')}">
-        </div>
-        <div class="form-group">
-          <label>Ferramentas & Idiomas</label>
-          <input id="bio-tools" class="input" value="${AppUtils.esc(char.toolProfs || '')}" placeholder="Ferramentas">
-        </div>
-        <div class="form-group">
-          <label>Idiomas</label>
-          <input id="bio-langs" class="input" value="${AppUtils.esc(char.languages || 'Comum')}">
-        </div>
-        <div class="form-group">
-          <label>Anotações da Campanha / História</label>
-          <textarea id="bio-notes" placeholder="Missões, NPCs, aparência, anotações...">${AppUtils.esc(char.notes || '')}</textarea>
-        </div>
-        <button class="btn btn-secondary btn-sm btn-block" id="btn-save-notes">Salvar Proficiências & Notas</button>
+        <div class="form-group"><label>Armaduras</label><input id="bio-arm" class="input" value="${AppUtils.esc(char.armorProfs || '')}"></div>
+        <div class="form-group"><label>Armas</label><input id="bio-wpn" class="input" value="${AppUtils.esc(char.weaponProfs || '')}"></div>
+        <div class="form-group"><label>Ferramentas</label><input id="bio-tools" class="input" value="${AppUtils.esc(char.toolProfs || '')}"></div>
+        <div class="form-group"><label>Idiomas</label><input id="bio-lang" class="input" value="${AppUtils.esc(char.languages || '')}"></div>
+        <div class="form-group"><label>Anotações / História / Montaria</label><textarea id="bio-notes" rows="4">${AppUtils.esc(char.notes || '')}</textarea></div>
+        <button type="button" id="btn-save-bio" class="btn btn-primary btn-block">Salvar Alterações</button>
       </div>
 
       <div class="card">
-        <h3 style="margin-bottom:8px;">Backup da Ficha</h3>
-        <p class="subtitle" style="margin-bottom:10px;">Exporte sua ficha em JSON para salvar no Google Drive ou mandar para outro aparelho.</p>
-        <button class="btn btn-secondary btn-sm btn-block" id="btn-export-this">📤 Exportar Ficha (.json)</button>
+        <button type="button" id="btn-bio-export" class="btn btn-secondary btn-block">💾 Fazer Backup da Ficha (JSON)</button>
       </div>
     `;
 
-    document.getElementById('btn-add-xp').onclick = () => openAddXpModal(char);
+    document.getElementById('btn-add-xp').onclick = () => openXpModal(char);
     document.getElementById('btn-level-up').onclick = () => openLevelUpModal(char);
+    document.getElementById('btn-bio-export').onclick = () => {
+      StorageAPI.exportChar(char.id);
+      AppUtils.toast('Backup JSON baixado!');
+    };
 
     document.getElementById('btn-save-bio').onclick = () => {
       char.name = document.getElementById('bio-name').value.trim() || char.name;
-      char.className = document.getElementById('bio-class').value.trim() || char.className;
-      char.subclass = document.getElementById('bio-subclass').value.trim();
-      char.speciesName = document.getElementById('bio-species').value.trim() || char.speciesName;
-      char.backgroundName = document.getElementById('bio-bg').value.trim() || char.backgroundName;
+      char.className = document.getElementById('bio-class').value.trim();
+      char.subclass = document.getElementById('bio-sub').value.trim();
+      char.speciesName = document.getElementById('bio-sp').value.trim();
+      char.backgroundName = document.getElementById('bio-bg').value.trim();
       char.speed = Number(document.getElementById('bio-speed').value) || 9;
       char.darkvision = Number(document.getElementById('bio-dv').value) || 0;
-      char.unarmoredType = document.getElementById('bio-unarmored').value || null;
-      saveChar(char);
-      AppUtils.toast('Dados atualizados!');
-      renderCurrentTab();
-    };
-
-    document.getElementById('btn-save-notes').onclick = () => {
-      char.armorProfs = document.getElementById('bio-armors').value;
-      char.weaponProfs = document.getElementById('bio-weapons').value;
-      char.toolProfs = document.getElementById('bio-tools').value;
-      char.languages = document.getElementById('bio-langs').value;
+      char.size = document.getElementById('bio-size').value.trim();
+      char.armorProfs = document.getElementById('bio-arm').value.trim();
+      char.weaponProfs = document.getElementById('bio-wpn').value.trim();
+      char.toolProfs = document.getElementById('bio-tools').value.trim();
+      char.languages = document.getElementById('bio-lang').value.trim();
       char.notes = document.getElementById('bio-notes').value;
       saveChar(char);
-      AppUtils.toast('Anotações salvas!');
-    };
-
-    document.getElementById('btn-export-this').onclick = () => {
-      StorageAPI.exportChar(char.id);
-      AppUtils.toast('Backup exportado!');
+      AppUtils.toast('Perfil salvo!');
     };
   }
 
-  // ==================== MODAIS DA FICHA ====================
+  // ==================== MODAIS AUXILIARES ====================
 
-  function openAcModal(char) {
-    const ac = CharRules.getAC(char);
-    App.openModal('Classe de Armadura (CA)', `
-      <div class="roll-big-result">
-        <div class="roll-big-number">${ac.total}</div>
-        <div class="roll-detail">${AppUtils.esc(ac.formula)}</div>
+  function openHpModal(char) {
+    const html = `
+      <div class="row">
+        <div class="form-group"><label>PV Atual</label><input id="m-hp-cur" type="number" class="input" value="${char.hp.current}"></div>
+        <div class="form-group"><label>PV Máximo</label><input id="m-hp-max" type="number" class="input" value="${char.hp.max}"></div>
       </div>
+      <div class="form-group"><label>PV Temporário</label><input id="m-hp-temp" type="number" min="0" class="input" value="${char.hp.temp || 0}"></div>
+      <button type="button" id="btn-save-hp" class="btn btn-primary btn-block">Salvar PV</button>
+    `;
+    App.openModal('Ajustar Pontos de Vida', html, () => {
+      document.getElementById('btn-save-hp').onclick = () => {
+        char.hp.max = Math.max(1, Number(document.getElementById('m-hp-max').value) || 1);
+        char.hp.current = Math.max(0, Math.min(char.hp.max, Number(document.getElementById('m-hp-cur').value) || 0));
+        char.hp.temp = Math.max(0, Number(document.getElementById('m-hp-temp').value) || 0);
+        App.closeModal();
+        saveChar(char);
+      };
+    });
+  }
+
+  function openAcModal(char, acObj) {
+    const html = `
+      <p class="subtitle" style="margin-bottom:10px;">Cálculo atual: <strong>${AppUtils.esc(acObj.formula)} = ${acObj.total}</strong></p>
       <div class="form-group">
-        <label>Bônus / Penalidade Extra na CA (ex: Magia Escudo, Estilo Defesa)</label>
-        <input id="m-ac-extra" type="number" class="input" value="${char.customAcBonus || 0}">
+        <label>Bônus Extra na CA (ajuste manual)</label>
+        <input id="m-ac-custom" type="number" class="input" value="${Number(char.customAcBonus) || 0}">
       </div>
       <div class="form-group">
         <label>Bônus Extra na Iniciativa</label>
-        <input id="m-init-extra" type="number" class="input" value="${char.customInitBonus || 0}">
+        <input id="m-init-custom" type="number" class="input" value="${Number(char.customInitBonus) || 0}">
       </div>
-      <button id="m-ac-save" class="btn btn-primary btn-block">Salvar Ajustes</button>
-    `, () => {
-      document.getElementById('m-ac-save').onclick = () => {
-        char.customAcBonus = Number(document.getElementById('m-ac-extra').value) || 0;
-        char.customInitBonus = Number(document.getElementById('m-init-extra').value) || 0;
+      <button type="button" id="btn-save-ac" class="btn btn-primary btn-block">Salvar</button>
+    `;
+    App.openModal('Classe de Armadura & Iniciativa', html, () => {
+      document.getElementById('btn-save-ac').onclick = () => {
+        char.customAcBonus = Number(document.getElementById('m-ac-custom').value) || 0;
+        char.customInitBonus = Number(document.getElementById('m-init-custom').value) || 0;
+        App.closeModal();
         saveChar(char);
-        App.closeModal();
-        renderCurrentTab();
       };
     });
   }
 
-  function openHpModal(char) {
-    App.openModal('Ajustar Pontos de Vida', `
-      <div class="form-group">
-        <label>Aplicar Dano ou Cura rápida</label>
-        <input id="m-hp-amount" type="number" min="0" class="input" placeholder="Valor (ex: 12)">
-      </div>
-      <div class="row" style="margin-bottom:16px;">
-        <button id="m-apply-dmg" class="btn btn-danger">Sofrer Dano</button>
-        <button id="m-apply-heal" class="btn btn-green">Curar PV</button>
-      </div>
-      <hr style="border:none; border-top:1px solid var(--border); margin:12px 0;">
-      <div class="row">
-        <div class="form-group">
-          <label>PV Atual</label>
-          <input id="m-hp-cur" type="number" min="0" class="input" value="${char.hp.current}">
-        </div>
-        <div class="form-group">
-          <label>PV Máximo</label>
-          <input id="m-hp-max" type="number" min="1" class="input" value="${char.hp.max}">
-        </div>
-        <div class="form-group">
-          <label>PV Temp</label>
-          <input id="m-hp-temp" type="number" min="0" class="input" value="${char.hp.temp || 0}">
-        </div>
-      </div>
-      <button id="m-hp-save" class="btn btn-primary btn-block">Salvar Valores</button>
-    `, () => {
-      document.getElementById('m-apply-dmg').onclick = () => {
-        const val = Math.abs(Number(document.getElementById('m-hp-amount').value) || 0);
-        if (val > 0) applyHpDelta(char, -val);
-        App.closeModal();
-      };
-      document.getElementById('m-apply-heal').onclick = () => {
-        const val = Math.abs(Number(document.getElementById('m-hp-amount').value) || 0);
-        if (val > 0) applyHpDelta(char, val);
-        App.closeModal();
-      };
-      document.getElementById('m-hp-save').onclick = () => {
-        char.hp.max = Math.max(1, Number(document.getElementById('m-hp-max').value) || char.hp.max);
-        char.hp.current = Math.max(0, Math.min(char.hp.max, Number(document.getElementById('m-hp-cur').value) || 0));
-        char.hp.temp = Math.max(0, Number(document.getElementById('m-hp-temp').value) || 0);
-        if (char.hp.current > 0) char.deathSaves = { successes: 0, failures: 0 };
-        saveChar(char);
-        App.closeModal();
-        renderCurrentTab();
-      };
-    });
-  }
-
-  function openShortRestModal(char) {
-    const hdLeft = Math.max(0, (char.level || 1) - (char.hitDiceUsed || 0));
-    const conMod = CharRules.getAbilityMod(char, 'con');
-    const formula = `1d${char.hitDie} ${DND55.formatMod(conMod)}`;
-
-    App.openModal('Descanso Curto', `
-      <p class="subtitle" style="margin-bottom:12px;">
-        Você possui <strong>${hdLeft} de ${char.level}</strong> Dados de Vida (d${char.hitDie}) disponíveis.<br>
-        Cura por dado: <strong style="color:var(--gold)">${formula}</strong> (mínimo 1).
-      </p>
-      <button id="m-sr-roll" class="btn btn-green btn-block" style="margin-bottom:10px;" ${hdLeft <= 0 ? 'disabled' : ''}>
-        🎲 Gastar 1 Dado de Vida e Curar
-      </button>
-      <div class="form-group">
-        <label>Ou informe o resultado se rolou no dado físico:</label>
-        <div class="row">
-          <input id="m-sr-manual" type="number" min="1" class="input" placeholder="Cura total">
-          <button id="m-sr-apply" class="btn btn-secondary" ${hdLeft <= 0 ? 'disabled' : ''}>Aplicar</button>
-        </div>
-      </div>
-    `, () => {
-      document.getElementById('m-sr-roll').onclick = () => {
-        const roll = Math.floor(Math.random() * char.hitDie) + 1;
-        const heal = Math.max(1, roll + conMod);
-        char.hitDiceUsed = (char.hitDiceUsed || 0) + 1;
-        applyHpDelta(char, heal);
-        AppUtils.toast(`Dado de Vida: ${roll} ${DND55.formatMod(conMod)} = +${heal} PV!`);
-        App.closeModal();
-      };
-      document.getElementById('m-sr-apply').onclick = () => {
-        const heal = Math.max(1, Number(document.getElementById('m-sr-manual').value) || 0);
-        if (!heal) return;
-        char.hitDiceUsed = (char.hitDiceUsed || 0) + 1;
-        applyHpDelta(char, heal);
-        AppUtils.toast(`Curado +${heal} PV no Descanso Curto!`);
-        App.closeModal();
-      };
-    });
-  }
-
-  function doLongRest(char) {
-    char.hp.current = char.hp.max;
-    char.hp.temp = 0;
-    char.deathSaves = { successes: 0, failures: 0 };
-    // No D&D 5.5e (2024), Descanso Longo recupera TODOS os Dados de Vida!
-    char.hitDiceUsed = 0;
-    (char.spellSlots || []).forEach(s => { s.used = 0; });
-    if (char.speciesId === 'humano') char.heroicInspiration = true;
-    saveChar(char);
-    AppUtils.toast('Descanso Longo concluído! PV, Dados de Vida e Espaços restaurados.');
-    renderCurrentTab();
-  }
-
-  function openEditAbilitiesModal(char) {
-    App.openModal('Editar Atributos & TR', `
-      <p class="subtitle" style="margin-bottom:10px;">Altere valores de atributos e marque em quais Testes de Resistência você tem proficiência.</p>
-      ${DND55.ABILITIES.map(a => {
-        const prof = (char.saveProfs || []).includes(a.id);
-        return `
-          <div class="list-row">
-            <strong>${a.name}</strong>
-            <div style="display:flex; align-items:center; gap:10px;">
-              <label style="font-size:12px; display:flex; align-items:center; gap:4px; color:var(--text-muted);">
-                <input type="checkbox" class="m-save-cb" value="${a.id}" ${prof ? 'checked' : ''}> TR
-              </label>
-              <input type="number" min="1" max="30" class="input m-ab-val" data-ab="${a.id}" value="${char.abilities[a.id]}" style="width:72px; padding:6px; text-align:center;">
-            </div>
+  function openAbilitiesModal(char) {
+    const html = `
+      ${DND55.ABILITIES.map(ab => `
+        <div class="list-row">
+          <strong>${ab.name}</strong>
+          <div style="display:flex; align-items:center; gap:8px;">
+            <label style="font-size:12px;"><input type="checkbox" class="m-save-cb" value="${ab.id}" ${(char.saveProfs || []).includes(ab.id) ? 'checked' : ''}> TR</label>
+            <input type="number" min="1" max="30" class="input m-ab-val" data-ab="${ab.id}" value="${char.abilities?.[ab.id] ?? 10}" style="width:70px; text-align:center;">
           </div>
-        `;
-      }).join('')}
-      <button id="m-ab-save" class="btn btn-primary btn-block" style="margin-top:12px;">Salvar Atributos</button>
-    `, () => {
-      document.getElementById('m-ab-save').onclick = () => {
+        </div>
+      `).join('')}
+      <button type="button" id="btn-save-abs" class="btn btn-primary btn-block" style="margin-top:12px;">Salvar Atributos</button>
+    `;
+    App.openModal('Editar Atributos & TRs', html, () => {
+      document.getElementById('btn-save-abs').onclick = () => {
         document.querySelectorAll('.m-ab-val').forEach(inp => {
-          char.abilities[inp.dataset.ab] = Math.max(1, Math.min(30, Number(inp.value) || 10));
+          const v = parseInt(inp.value, 10);
+          char.abilities[inp.dataset.ab] = isNaN(v) ? 10 : Math.max(1, Math.min(30, v));
         });
-        char.saveProfs = Array.from(document.querySelectorAll('.m-save-cb:checked')).map(cb => cb.value);
-        saveChar(char);
+        char.saveProfs = Array.from(document.querySelectorAll('.m-save-cb:checked')).map(c => c.value);
         App.closeModal();
-        renderCurrentTab();
-        AppUtils.toast('Atributos atualizados!');
+        saveChar(char);
+      };
+    });
+  }
+
+  function openSkillsModal(char) {
+    const html = `
+      <p class="subtitle" style="margin-bottom:8px;">Marque <strong>Prof</strong> (1×) ou <strong>Esp</strong> (2× Especialista).</p>
+      ${DND55.SKILLS.map(sk => `
+        <div class="list-row">
+          <strong>${sk.name}</strong>
+          <div style="display:flex; gap:10px; font-size:13px;">
+            <label><input type="checkbox" class="m-sk-prof" value="${sk.id}" ${(char.skillProfs || []).includes(sk.id) ? 'checked' : ''}> Prof</label>
+            <label><input type="checkbox" class="m-sk-exp" value="${sk.id}" ${(char.skillExpertise || []).includes(sk.id) ? 'checked' : ''}> Esp</label>
+          </div>
+        </div>
+      `).join('')}
+      <button type="button" id="btn-save-sk" class="btn btn-primary btn-block" style="margin-top:12px;">Salvar Perícias</button>
+    `;
+    App.openModal('Editar Proficiências', html, () => {
+      document.getElementById('btn-save-sk').onclick = () => {
+        const exp = Array.from(document.querySelectorAll('.m-sk-exp:checked')).map(c => c.value);
+        const prof = Array.from(new Set([...Array.from(document.querySelectorAll('.m-sk-prof:checked')).map(c => c.value), ...exp]));
+        char.skillProfs = prof;
+        char.skillExpertise = exp;
+        App.closeModal();
+        saveChar(char);
       };
     });
   }
 
   function openSpellConfigModal(char) {
-    char.spellSlots = char.spellSlots && char.spellSlots.length === 9
-      ? char.spellSlots
-      : [1, 2, 3, 4, 5, 6, 7, 8, 9].map(l => ({ level: l, max: 0, used: 0 }));
-
-    App.openModal('Configurar Conjuração', `
+    if (!Array.isArray(char.spellSlots) || char.spellSlots.length < 9) {
+      char.spellSlots = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(lvl => ({ level: lvl, max: 0, used: 0 }));
+    }
+    const html = `
       <div class="form-group">
         <label>Atributo de Conjuração</label>
         <select id="m-sp-ab">
-          <option value="" ${!char.spellAbility ? 'selected' : ''}>Não conjura</option>
-          <option value="int" ${char.spellAbility === 'int' ? 'selected' : ''}>Inteligência</option>
-          <option value="wis" ${char.spellAbility === 'wis' ? 'selected' : ''}>Sabedoria</option>
-          <option value="cha" ${char.spellAbility === 'cha' ? 'selected' : ''}>Carisma</option>
+          <option value="">Não conjura</option>
+          <option value="int" ${char.spellAbility === 'int' ? 'selected' : ''}>Inteligência (INT)</option>
+          <option value="wis" ${char.spellAbility === 'wis' ? 'selected' : ''}>Sabedoria (SAB)</option>
+          <option value="cha" ${char.spellAbility === 'cha' ? 'selected' : ''}>Carisma (CAR)</option>
         </select>
       </div>
-      <div class="section-title">Espaços Máximos por Círculo</div>
-      <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; margin-bottom:14px;">
+      <label style="display:block; margin-bottom:6px; font-weight:600;">Espaços Máximos por Círculo</label>
+      <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; margin-bottom:12px;">
         ${char.spellSlots.map(s => `
           <div class="form-group" style="margin:0;">
-            <label>${s.level}º Círculo</label>
-            <input type="number" min="0" max="9" class="input m-slot-max" data-lvl="${s.level}" value="${s.max}">
+            <label>${s.level}º Círc.</label>
+            <input type="number" min="0" max="9" class="input m-slot-max" data-lvl="${s.level}" value="${s.max || 0}">
           </div>
         `).join('')}
       </div>
-      <button id="m-sp-save" class="btn btn-primary btn-block">Salvar Conjuração</button>
-    `, () => {
-      document.getElementById('m-sp-save').onclick = () => {
+      <button type="button" id="btn-save-sp" class="btn btn-primary btn-block">Salvar Conjuração</button>
+    `;
+    App.openModal('Configurar Conjuração', html, () => {
+      document.getElementById('btn-save-sp').onclick = () => {
         char.spellAbility = document.getElementById('m-sp-ab').value || null;
         document.querySelectorAll('.m-slot-max').forEach(inp => {
-          const lvl = Number(inp.dataset.lvl);
-          const slot = char.spellSlots.find(s => s.level === lvl);
-          if (slot) {
-            slot.max = Math.max(0, Number(inp.value) || 0);
-            if (slot.used > slot.max) slot.used = slot.max;
+          const s = char.spellSlots.find(x => x.level === Number(inp.dataset.lvl));
+          if (s) {
+            s.max = Math.max(0, Number(inp.value) || 0);
+            s.used = Math.min(s.used || 0, s.max);
           }
         });
-        saveChar(char);
         App.closeModal();
-        renderCurrentTab();
+        saveChar(char);
       };
     });
   }
 
-  function openFeatureModal(char, featId) {
-    const existing = featId ? (char.features || []).find(f => f.id === featId) : null;
-    App.openModal(existing ? 'Editar Habilidade' : 'Nova Habilidade / Traço', `
-      <div class="form-group">
-        <label>Nome</label>
-        <input id="m-feat-name" class="input" value="${AppUtils.esc(existing ? existing.name : '')}" placeholder="Ex: Ação Ardilosa, Talento, Bênção...">
-      </div>
-      <div class="form-group">
-        <label>Origem (opcional)</label>
-        <input id="m-feat-source" class="input" value="${AppUtils.esc(existing ? existing.source : '')}" placeholder="Ex: Classe Nv.3, Mestre, Talento">
-      </div>
-      <div class="form-group">
-        <label>Descrição / Efeito</label>
-        <textarea id="m-feat-desc" placeholder="O que essa habilidade faz...">${AppUtils.esc(existing ? existing.desc : '')}</textarea>
-      </div>
-      <div class="row">
-        ${existing ? `<button id="m-feat-del" class="btn btn-danger">Excluir</button>` : ''}
-        <button id="m-feat-save" class="btn btn-primary">Salvar</button>
-      </div>
-    `, () => {
-      if (existing) {
-        document.getElementById('m-feat-del').onclick = () => {
-          char.features = char.features.filter(f => f.id !== featId);
-          saveChar(char);
-          App.closeModal();
-          renderCurrentTab();
-        };
-      }
-      document.getElementById('m-feat-save').onclick = () => {
-        const name = document.getElementById('m-feat-name').value.trim();
-        if (!name) return AppUtils.toast('Digite o nome da habilidade.');
-        const source = document.getElementById('m-feat-source').value.trim();
-        const desc = document.getElementById('m-feat-desc').value.trim();
-        char.features = char.features || [];
-        if (existing) {
+  function openFeatureModal(char, existing) {
+    const isEdit = Boolean(existing);
+    const resolvedDesc = isEdit ? CharRules.resolveFeatureDesc(char, existing) : '';
+    const html = `
+      <div class="form-group"><label>Nome *</label><input id="m-f-name" class="input" value="${AppUtils.esc(isEdit ? existing.name : '')}" placeholder="Ex: Assassinar"></div>
+      <div class="form-group"><label>Origem (opcional)</label><input id="m-f-src" class="input" value="${AppUtils.esc(isEdit ? existing.source : '')}" placeholder="Ex: Assassino Nv.3, Talento Nv.4"></div>
+      <div class="form-group"><label>Descrição</label><textarea id="m-f-desc" rows="4" placeholder="O que essa habilidade faz...">${AppUtils.esc(resolvedDesc)}</textarea></div>
+      <button type="button" id="btn-save-f" class="btn btn-primary btn-block">Salvar</button>
+    `;
+    App.openModal(isEdit ? 'Editar Habilidade' : 'Nova Habilidade / Traço', html, () => {
+      document.getElementById('btn-save-f').onclick = () => {
+        const name = document.getElementById('m-f-name').value.trim();
+        if (!name) { AppUtils.toast('Informe o nome.'); return; }
+        const source = document.getElementById('m-f-src').value.trim();
+        const desc = document.getElementById('m-f-desc').value.trim();
+        if (isEdit) {
           existing.name = name;
           existing.source = source;
           existing.desc = desc;
         } else {
-          char.features.unshift({ id: AppUtils.uid('feat'), name, source, desc });
+          char.features = char.features || [];
+          char.features.push({ id: AppUtils.uid('feat'), name, source, desc });
         }
-        saveChar(char);
         App.closeModal();
-        renderCurrentTab();
+        saveChar(char);
       };
     });
   }
 
-  function openAddXpModal(char) {
-    App.openModal('Gerenciar Experiência (XP)', `
-      <p class="subtitle" style="margin-bottom:10px;">XP atual: <strong>${(char.xp || 0).toLocaleString('pt-BR')}</strong></p>
-      <div class="form-group">
-        <label>Ganhar XP (+)</label>
-        <div class="row">
-          <input id="m-xp-add" type="number" min="0" class="input" placeholder="Ex: 350">
-          <button id="m-xp-add-btn" class="btn btn-gold">Adicionar</button>
-        </div>
-      </div>
-      <hr style="border:none; border-top:1px solid var(--border); margin:14px 0;">
-      <div class="form-group">
-        <label>Ou definir XP total manualmente</label>
-        <div class="row">
-          <input id="m-xp-set" type="number" min="0" class="input" value="${char.xp || 0}">
-          <button id="m-xp-set-btn" class="btn btn-secondary">Definir</button>
-        </div>
-      </div>
-    `, () => {
-      document.getElementById('m-xp-add-btn').onclick = () => {
-        const add = Number(document.getElementById('m-xp-add').value) || 0;
-        if (add > 0) {
-          char.xp = (Number(char.xp) || 0) + add;
-          saveChar(char);
-          AppUtils.toast(`+${add} XP adicionado!`);
-        }
+  function openXpModal(char) {
+    const html = `
+      <div class="form-group"><label>Somar XP ganho</label><input id="m-xp-add" type="number" class="input" placeholder="Ex: 500"></div>
+      <div class="form-group"><label>Ou definir XP total manualmente</label><input id="m-xp-set" type="number" class="input" value="${char.xp || 0}"></div>
+      <button type="button" id="btn-save-xp" class="btn btn-primary btn-block">Atualizar XP</button>
+    `;
+    App.openModal('Experiência (XP)', html, () => {
+      document.getElementById('btn-save-xp').onclick = () => {
+        const addVal = Number(document.getElementById('m-xp-add').value);
+        const setVal = Number(document.getElementById('m-xp-set').value);
+        if (addVal) char.xp = Math.max(0, (Number(char.xp) || 0) + addVal);
+        else char.xp = Math.max(0, setVal || 0);
         App.closeModal();
-        renderCurrentTab();
-      };
-      document.getElementById('m-xp-set-btn').onclick = () => {
-        char.xp = Math.max(0, Number(document.getElementById('m-xp-set').value) || 0);
         saveChar(char);
-        App.closeModal();
-        renderCurrentTab();
       };
     });
   }
 
   function openLevelUpModal(char) {
-    const newLevel = Math.min(20, (char.level || 1) + 1);
+    if ((char.level || 1) >= 20) { AppUtils.toast('Personagem já está no nível máximo (20).'); return; }
+    const nextLvl = (char.level || 1) + 1;
+    const hitDie = char.hitDie || 8;
     const conMod = CharRules.getAbilityMod(char, 'con');
-    const avgRoll = Math.floor(char.hitDie / 2) + 1;
-    const extraPerLvl = (char.hasToughFeat ? 2 : 0) + (char.hasDwarfToughness ? 1 : 0);
-    const defaultHpGain = Math.max(1, avgRoll + conMod + extraPerLvl);
-    const cls = DND55.getClassById(char.classId);
-    const newFeatures = (cls && cls.featuresByLevel && cls.featuresByLevel[newLevel]) ? cls.featuresByLevel[newLevel] : [];
-    const isAsiLevel = [4, 8, 12, 16, 19].includes(newLevel);
+    const bonusPerLvl = (char.hasToughFeat ? 2 : 0) + (char.hasDwarfToughness ? 1 : 0);
+    const avgGain = Math.max(1, Math.floor(hitDie / 2) + 1 + conMod + bonusPerLvl);
 
-    App.openModal(`⬆ Subir para o Nível ${newLevel}`, `
-      <div class="card" style="border-color:var(--gold);">
-        <strong>${AppUtils.esc(char.name)}</strong> vai do Nível ${char.level} → <strong style="color:var(--gold)">Nível ${newLevel}</strong>
-        <div class="subtitle">Novo Bônus de Proficiência: +${DND55.getProfBonus(newLevel)}</div>
-      </div>
-
+    const html = `
+      <p style="margin-bottom:10px;">Subir para o <strong>Nível ${nextLvl}</strong> (Proficiência +${DND55.getProfBonus(nextLvl)}).</p>
       <div class="form-group">
-        <label>Ganho de PV Máximo (Dado d${char.hitDie} + CON ${DND55.formatMod(conMod)}${extraPerLvl ? ` + Bônus +${extraPerLvl}` : ''})</label>
-        <div class="row">
-          <input id="lu-hp" type="number" min="1" class="input" value="${defaultHpGain}">
-          <button id="lu-roll-hp" class="btn btn-secondary">🎲 Rolar d${char.hitDie}</button>
-        </div>
-        <span class="subtitle">Média oficial do livro: ${defaultHpGain} PV.</span>
+        <label>Ganho de PV Máximo (média sugerida: +${avgGain})</label>
+        <input id="m-lu-hp" type="number" min="1" class="input" value="${avgGain}">
       </div>
+      <button type="button" id="btn-roll-lu-hp" class="btn btn-secondary btn-sm btn-block" style="margin-bottom:12px;">🎲 Rolar 1d${hitDie} ${DND55.formatMod(conMod + bonusPerLvl)}</button>
+      <button type="button" id="btn-confirm-lu" class="btn btn-gold btn-block">Confirmar Nível ${nextLvl} ⬆️</button>
+    `;
 
-      ${newLevel === 3 && !char.subclass ? `
-        <div class="form-group">
-          <label>Subclasse (Nível 3)</label>
-          <input id="lu-subclass" class="input" placeholder="Ex: Ladrão, Assassino, Campeão, Evocador...">
-        </div>
-      ` : ''}
-
-      ${isAsiLevel ? `
-        <div class="card">
-          <h3 style="margin-bottom:6px; color:var(--gold);">Aumento de Atributo (opcional)</h3>
-          <p class="subtitle" style="margin-bottom:8px;">Escolha até dois pontos (+1 e +1, ou +2 no mesmo) — ou deixe em branco se escolher um Talento.</p>
-          <div class="row">
-            <select id="lu-asi1">
-              <option value="">+1 em (nenhum)</option>
-              ${DND55.ABILITIES.map(a => `<option value="${a.id}">${a.name} (atual ${char.abilities[a.id]})</option>`).join('')}
-            </select>
-            <select id="lu-asi2">
-              <option value="">+1 em (nenhum)</option>
-              ${DND55.ABILITIES.map(a => `<option value="${a.id}">${a.name} (atual ${char.abilities[a.id]})</option>`).join('')}
-            </select>
-          </div>
-        </div>
-      ` : ''}
-
-      ${newFeatures.length ? `
-        <div class="card">
-          <strong style="color:var(--gold);">Novas Habilidades de ${AppUtils.esc(char.className)}:</strong>
-          <ul style="padding-left:18px; margin-top:6px; font-size:13px;">
-            ${newFeatures.map(f => `<li>${AppUtils.esc(f)}</li>`).join('')}
-          </ul>
-        </div>
-      ` : ''}
-
-      <button id="lu-confirm" class="btn btn-primary btn-block btn-lg">Confirmar Nível ${newLevel} ✓</button>
-    `, () => {
-      document.getElementById('lu-roll-hp').onclick = () => {
-        const r = Math.floor(Math.random() * char.hitDie) + 1;
-        const total = Math.max(1, r + conMod + extraPerLvl);
-        document.getElementById('lu-hp').value = total;
-        AppUtils.toast(`Rolou ${r} no d${char.hitDie} → +${total} PV!`);
+    App.openModal(`Subir para Nível ${nextLvl}`, html, () => {
+      document.getElementById('btn-roll-lu-hp').onclick = () => {
+        const r = Math.floor(Math.random() * hitDie) + 1;
+        const gain = Math.max(1, r + conMod + bonusPerLvl);
+        document.getElementById('m-lu-hp').value = gain;
+        AppUtils.toast(`Rolou ${r} no d${hitDie} → +${gain} PV!`);
       };
 
-      document.getElementById('lu-confirm').onclick = () => {
-        const hpGain = Math.max(1, Number(document.getElementById('lu-hp').value) || defaultHpGain);
-        char.level = newLevel;
-        char.hp.max += hpGain;
-        char.hp.current += hpGain;
+      document.getElementById('btn-confirm-lu').onclick = () => {
+        const gain = Math.max(1, Number(document.getElementById('m-lu-hp').value) || avgGain);
+        char.level = nextLvl;
+        char.hp.max += gain;
+        char.hp.current += gain;
 
-        const minXpForNewLvl = DND55.XP_TABLE[newLevel - 1] || 0;
-        if ((char.xp || 0) < minXpForNewLvl) char.xp = minXpForNewLvl;
-
-        const subInp = document.getElementById('lu-subclass');
-        if (subInp && subInp.value.trim()) char.subclass = subInp.value.trim();
-
-        const asi1 = document.getElementById('lu-asi1')?.value;
-        const asi2 = document.getElementById('lu-asi2')?.value;
-        const oldConMod = CharRules.getAbilityMod(char, 'con');
-        if (asi1) char.abilities[asi1] = Math.min(20, char.abilities[asi1] + 1);
-        if (asi2) char.abilities[asi2] = Math.min(20, char.abilities[asi2] + 1);
-        const newConMod = CharRules.getAbilityMod(char, 'con');
-        if (newConMod > oldConMod) {
-          const retroHp = (newConMod - oldConMod) * newLevel;
-          char.hp.max += retroHp;
-          char.hp.current += retroHp;
+        const cls = DND55.getClassById(char.classId);
+        if (cls?.featuresByLevel?.[nextLvl]) {
+          cls.featuresByLevel[nextLvl].forEach(fName => {
+            char.features.push({
+              id: AppUtils.uid('feat'),
+              name: fName,
+              source: `${cls.name} Nv.${nextLvl}`,
+              desc: DND55.getFeatureDescription ? DND55.getFeatureDescription(fName, char) : ''
+            });
+          });
         }
-
-        char.features = char.features || [];
-        newFeatures.forEach(fName => {
-          char.features.unshift({ id: AppUtils.uid('feat'), name: fName, source: `${char.className} Nv.${newLevel}`, desc: '' });
-        });
-
-        saveChar(char);
         App.closeModal();
-        renderCurrentTab();
-        AppUtils.toast(`Parabéns! ${char.name} subiu para o Nível ${newLevel}!`);
+        saveChar(char);
+        AppUtils.toast(`${char.name} subiu para o Nível ${nextLvl}! (+${gain} PV)`);
       };
     });
   }
 
-  return {
-    open,
-    setTab,
-    renderCurrentTab,
-    getChar
-  };
+  return { open, setTab, renderCurrentTab };
 })();
