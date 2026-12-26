@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0f1117">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Grimório 5.5e — Ficha D&D</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <link rel="apple-touch-icon" href="./icon.svg">
+  <link rel="stylesheet" href="./css/style.css">
+</head>
+<body>
+
+  <!-- ================= TELA INICIAL (LISTA DE FICHAS) ================= -->
+  <section id="view-home" class="view active">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-badge">d20</span>
+        <div>
+          <h1>Grimório 5.5e</h1>
+          <p class="subtitle">Fichas de D&D (2024)</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button id="btn-import-char" class="btn btn-ghost btn-sm" title="Importar ficha JSON">Importar</button>
+        <input type="file" id="input-import-file" accept=".json" hidden>
+      </div>
+    </header>
+
+    <main class="container">
+      <div class="home-hero">
+        <button id="btn-new-char" class="btn btn-primary btn-block btn-lg">
+          + Criar Novo Personagem
+        </button>
+      </div>
+
+      <div id="character-list" class="char-list">
+        <div class="empty-state">
+          <p class="empty-title">Nenhuma ficha salva ainda</p>
+          <p class="empty-desc">Toque em "Criar Novo Personagem" para montar sua primeira ficha de D&D 5.5e passo a passo.</p>
+        </div>
+      </div>
+    </main>
+  </section>
+
+  <!-- ================= ASSISTENTE DE CRIAÇÃO DE FICHA ================= -->
+  <section id="view-wizard" class="view">
+    <header class="topbar">
+      <button id="btn-wizard-cancel" class="btn btn-ghost btn-sm">Cancelar</button>
+      <div class="wizard-header-info">
+        <h2 id="wizard-title">Nova Ficha</h2>
+        <span id="wizard-step-label" class="subtitle">Passo 1 de 6</span>
+      </div>
+      <div style="width: 64px;"></div>
+    </header>
+
+    <div class="progress-track">
+      <div id="wizard-progress-bar" class="progress-fill" style="width: 16%;"></div>
+    </div>
+
+    <main id="wizard-body" class="container wizard-content"></main>
+
+    <footer class="wizard-footer">
+      <button id="btn-wizard-prev" class="btn btn-secondary">Voltar</button>
+      <button id="btn-wizard-next" class="btn btn-primary">Próximo</button>
+    </footer>
+  </section>
+
+  <!-- ================= FICHA EM GAMEPLAY ================= -->
+  <section id="view-sheet" class="view">
+    <header class="sheet-header">
+      <button id="btn-sheet-back" class="icon-btn" aria-label="Voltar para fichas">←</button>
+      <div class="sheet-identity">
+        <h2 id="sheet-char-name">Personagem</h2>
+        <p id="sheet-char-meta" class="subtitle">Nível 1 • Classe</p>
+      </div>
+      <button id="btn-dice-mode" class="mode-pill" title="Alternar entre rolagem digital e dado físico">
+        <span id="dice-mode-icon">🎲</span>
+        <span id="dice-mode-label">Digital</span>
+      </button>
+    </header>
+
+    <main class="sheet-main">
+      <div id="tab-main" class="sheet-tab active"></div>
+      <div id="tab-combat" class="sheet-tab"></div>
+      <div id="tab-inventory" class="sheet-tab"></div>
+      <div id="tab-dice" class="sheet-tab"></div>
+      <div id="tab-bio" class="sheet-tab"></div>
+    </main>
+
+    <nav class="bottom-nav">
+      <button class="nav-item active" data-tab="main">
+        <span class="nav-icon">🛡️</span>
+        <span>Ficha</span>
+      </button>
+      <button class="nav-item" data-tab="combat">
+        <span class="nav-icon">⚔️</span>
+        <span>Combate</span>
+      </button>
+      <button class="nav-item" data-tab="inventory">
+        <span class="nav-icon">🎒</span>
+        <span>Itens</span>
+      </button>
+      <button class="nav-item" data-tab="dice">
+        <span class="nav-icon">🎲</span>
+        <span>Dados</span>
+      </button>
+      <button class="nav-item" data-tab="bio">
+        <span class="nav-icon">📜</span>
+        <span>Perfil</span>
+      </button>
+    </nav>
+  </section>
+
+  <!-- ================= MODAL DE ROLAGEM / FÓRMULA FÍSICA ================= -->
+  <div id="modal-roll" class="modal-backdrop hidden">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3 id="roll-modal-title">Rolagem</h3>
+        <button id="btn-close-roll" class="icon-btn" aria-label="Fechar">×</button>
+      </div>
+      <div id="roll-modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL GENÉRICO (ITENS, PV, LEVEL UP, ETC.) ================= -->
+  <div id="modal-generic" class="modal-backdrop hidden">
+    <div class="modal-sheet modal-tall">
+      <div class="modal-header">
+        <h3 id="generic-modal-title">Editar</h3>
+        <button id="btn-close-generic" class="icon-btn" aria-label="Fechar">×</button>
+      </div>
+      <div id="generic-modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- ================= NOTIFICAÇÕES RÁPIDAS (TOAST) ================= -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <!-- Scripts do app (serão criados nas próximas etapas) -->
+  <script src="./js/data.js" defer></script>
+  <script src="./js/storage.js" defer></script>
+  <script src="./js/dice.js" defer></script>
+  <script src="./js/wizard.js" defer></script>
+  <script src="./js/inventory.js" defer></script>
+  <script src="./js/sheet.js" defer></script>
+  <script src="./js/app.js" defer></script>
+</body>
+</html>
