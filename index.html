@@ -140,17 +140,6 @@
   <!-- ================= NOTIFICAÇÕES RÁPIDAS (TOAST) ================= -->
   <div id="toast-container" class="toast-container"></div>
 
-  <script>
-    window.addEventListener('error', function(e) {
-      alert('ERRO: ' + e.message + '\nArquivo: ' + (e.filename || '') + '\nLinha: ' + e.lineno);
-    });
-    window.addEventListener('load', function() {
-      var faltando = ['DND55','StorageAPI','Dice','Wizard','Inventory','Sheet','App']
-        .filter(function(k) { return !window[k]; });
-      if (faltando.length) alert('Não carregaram: ' + faltando.join(', '));
-    });
-  </script>
-
   <!-- Scripts do app (serão criados nas próximas etapas) -->
   <script src="./js/data.js" defer></script>
   <script src="./js/storage.js" defer></script>
