@@ -1,6 +1,49 @@
 window.Inventory = (() => {
+  const COLLAPSED_KEY = 'dnd55_inv_collapsed_v1';
+  const SORT_KEY = 'dnd55_inv_sort_v1';
+
+  const ITEM_GROUPS = [
+    { id: 'weapon', label: 'Armas', icon: '⚔️' },
+    { id: 'armor', label: 'Armaduras & Escudos', icon: '🛡️' },
+    { id: 'consumable', label: 'Consumíveis & Munição', icon: '🧪' },
+    { id: 'gear', label: 'Equipamentos & Outros', icon: '🎒' }
+  ];
+
   let activeContainerId = 'carried';
   let activeFilter = 'all';
+  let sortMode = loadSortMode(); // 'type' | 'az' | 'weight'
+  let collapsedGroups = loadCollapsedGroups();
+
+  function loadSortMode() {
+    try {
+      const saved = localStorage.getItem(SORT_KEY);
+      return ['type', 'az', 'weight'].includes(saved) ? saved : 'type';
+    } catch {
+      return 'type';
+    }
+  }
+
+  function saveSortMode(mode) {
+    sortMode = mode;
+    try {
+      localStorage.setItem(SORT_KEY, mode);
+    } catch {}
+  }
+
+  function loadCollapsedGroups() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(COLLAPSED_KEY));
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function saveCollapsedGroups() {
+    try {
+      localStorage.setItem(COLLAPSED_KEY, JSON.stringify(collapsedGroups));
+    } catch {}
+  }
 
   function formatKg(val) {
     const num = Math.round((Number(val) || 0) * 100) / 100;
@@ -9,6 +52,235 @@ window.Inventory = (() => {
 
   function getIcon(item) {
     return window.ItemCatalog ? ItemCatalog.getItemIcon(item) : '🎒';
+  }
+
+  function getGroupId(item) {
+    if (item?.type === 'weapon') return 'weapon';
+    if (item?.type === 'armor' || item?.type === 'shield') return 'armor';
+    if (item?.type === 'consumable') return 'consumable';
+    return 'gear';
+  }
+
+  function getItemTotalWeight(item) {
+    const qty = item?.qty !== undefined ? Math.max(0, Number(item.qty) || 0) : 1;
+    const unitW = Number(item?.weight) || 0;
+    return Math.round(unitW * qty * 100) / 100;
+  }
+
+  // Ordem de desempate para itens repetidos:
+  // 0 = Mão Principal -> 1 = Mão Secundária -> 2 = Equipado -> 3 = Na mochila
+  function getEquipRank(item) {
+    const isCarried = CharRules.getItemLocation(item) === 'carried';
+    if (!isCarried || !item?.equipped) return 3;
+    if (item.type === 'weapon') {
+      if (item.equipSlot === 'main') return 0;
+      if (item.equipSlot === 'offhand') return 1;
+      return 2;
+    }
+    return 2;
+  }
+
+  function getEquippedPanelOrder(item) {
+    if (item.type === 'weapon') {
+      if (item.equipSlot === 'main') return 0;
+      if (item.equipSlot === 'offhand') return 1;
+      return 2;
+    }
+    if (item.type === 'armor') return 3;
+    if (item.type === 'shield') return 4;
+    return 5;
+  }
+
+  function compareByNameAndSlot(a, b) {
+    const nameDiff = String(a?.name || '').localeCompare(String(b?.name || ''), 'pt-BR', {
+      sensitivity: 'base',
+      numeric: true
+    });
+    if (nameDiff !== 0) return nameDiff;
+
+    const rankDiff = getEquipRank(a) - getEquipRank(b);
+    if (rankDiff !== 0) return rankDiff;
+
+    const weightDiff = getItemTotalWeight(b) - getItemTotalWeight(a);
+    if (weightDiff !== 0) return weightDiff;
+
+    return String(a?.id || '').localeCompare(String(b?.id || ''));
+  }
+
+  function compareByWeight(a, b) {
+    const weightDiff = getItemTotalWeight(b) - getItemTotalWeight(a);
+    if (weightDiff !== 0) return weightDiff;
+    return compareByNameAndSlot(a, b);
+  }
+
+  function getSlotBadgeLabel(item) {
+    if (!item?.equipped || CharRules.getItemLocation(item) !== 'carried') return '';
+    if (item.type === 'weapon') {
+      if (item.equipSlot === 'main') return 'Mão Principal';
+      if (item.equipSlot === 'offhand') return 'Mão Secundária';
+      return 'Equipado';
+    }
+    if (item.type === 'armor') return 'Armadura';
+    if (item.type === 'shield') return 'Escudo';
+    return 'Equipado';
+  }
+
+  function equipWeaponToSlot(char, item, slot) {
+    const sameSlot = item.equipped && item.equipSlot === slot;
+    if (sameSlot) {
+      item.equipped = false;
+      item.equipSlot = null;
+      return;
+    }
+
+    // Libera a mão escolhida de qualquer outra arma que esteja "Comigo"
+    (char.items || []).forEach(other => {
+      if (
+        other.id !== item.id &&
+        other.type === 'weapon' &&
+        CharRules.getItemLocation(other) === 'carried' &&
+        other.equipSlot === slot
+      ) {
+        other.equipped = false;
+        other.equipSlot = null;
+      }
+    });
+
+    item.equipped = true;
+    item.equipSlot = slot;
+  }
+
+  function unequipItem(item) {
+    item.equipped = false;
+    item.equipSlot = null;
+  }
+
+  function getItemSummary(char, item) {
+    if (item.type === 'weapon') {
+      const st = CharRules.getWeaponStats(char, item);
+      let text = `Atq ${DND55.formatMod(st.attackBonus)} • Dano ${st.damageFormula} (${st.damageType})`;
+      if (st.mastery && st.mastery.id !== 'nenhuma') text += ` • ${st.mastery.name}`;
+      return text;
+    }
+    if (item.type === 'armor') {
+      const typeMap = { light: 'Leve', medium: 'Média', heavy: 'Pesada' };
+      const armorLabel = typeMap[item.armorType] || item.armorType || 'Leve';
+      return `CA Base ${item.armorClass || 11}${item.magicBonus ? ` ${DND55.formatMod(item.magicBonus)}` : ''} (${armorLabel})`;
+    }
+    if (item.type === 'shield') {
+      const tot = (Number(item.acBonus) || 2) + (Number(item.magicBonus) || 0);
+      return `+${tot} na CA quando equipado`;
+    }
+    if (item.type === 'consumable') {
+      return item.useFormula ? `Fórmula: ${item.useFormula}` : 'Item consumível';
+    }
+    return Number(item.acBonus) ? `+${item.acBonus} CA quando equipado` : '';
+  }
+
+  function renderEquippedNowCard(char, locItems) {
+    const equippedItems = locItems
+      .filter(i => i.equipped)
+      .sort((a, b) => {
+        const orderDiff = getEquippedPanelOrder(a) - getEquippedPanelOrder(b);
+        if (orderDiff !== 0) return orderDiff;
+        return compareByNameAndSlot(a, b);
+      });
+
+    return `
+      <div class="card" style="${equippedItems.length ? 'border-color:rgba(212,175,55,0.45);' : ''}">
+        <div class="card-header" style="margin-bottom:${equippedItems.length ? '8px' : '4px'};">
+          <h3>✨ Equipado Agora</h3>
+          <span class="tag ${equippedItems.length ? 'gold' : ''}">${equippedItems.length}</span>
+        </div>
+
+        ${equippedItems.length === 0 ? `
+          <p class="subtitle">Nenhum item equipado no momento. Use os botões na lista abaixo para equipar armas, armaduras ou escudos.</p>
+        ` : `
+          <div style="display:flex; flex-direction:column; gap:6px;">
+            ${equippedItems.map(item => {
+              const slotLabel = getSlotBadgeLabel(item);
+              const summary = getItemSummary(char, item);
+              return `
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 10px; border-radius:10px; background:rgba(255,255,255,0.03); border:1px solid rgba(212,175,55,0.28);">
+                  <div style="min-width:0; flex:1;">
+                    <div style="display:flex; align-items:center; flex-wrap:wrap; gap:5px;">
+                      <strong style="font-size:14px;">${AppUtils.esc(getIcon(item))} ${AppUtils.esc(item.name)}</strong>
+                      <span class="tag gold" style="font-size:11px;">${AppUtils.esc(slotLabel)}</span>
+                    </div>
+                    ${summary ? `<div class="subtitle" style="font-size:11.5px; margin-top:2px;">${AppUtils.esc(summary)}</div>` : ''}
+                  </div>
+                  <button
+                    type="button"
+                    class="btn btn-secondary btn-sm unequip-quick-btn"
+                    data-id="${item.id}"
+                    style="flex-shrink:0; font-size:11.5px; padding:5px 8px;"
+                    title="Desequipar item"
+                  >
+                    Desequipar
+                  </button>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `}
+      </div>
+    `;
+  }
+
+  function renderItemsListHtml(char, filtered, containers) {
+    if (filtered.length === 0) {
+      return `
+        <p class="subtitle" style="text-align:center; padding:14px 0;">
+          Nenhum item nesta aba${activeContainerId !== 'carried' ? '. Use "+ Novo Item" ou mova itens de outro local.' : '.'}
+        </p>
+      `;
+    }
+
+    // Modo A–Z ou Peso ↓: lista corrida
+    if (sortMode === 'az' || sortMode === 'weight') {
+      const sorted = [...filtered].sort(sortMode === 'weight' ? compareByWeight : compareByNameAndSlot);
+      return sorted.map(item => renderItemRow(char, item, containers)).join('');
+    }
+
+    // Modo Por Tipo com filtro específico ativo: já está em uma única categoria
+    if (activeFilter !== 'all') {
+      const sorted = [...filtered].sort(compareByNameAndSlot);
+      return sorted.map(item => renderItemRow(char, item, containers)).join('');
+    }
+
+    // Modo Por Tipo + Todos: seções agrupadas recolhíveis (Armas -> Armaduras & Escudos -> Consumíveis & Munição -> Equipamentos & Outros)
+    return ITEM_GROUPS.map(group => {
+      const groupItems = filtered
+        .filter(item => getGroupId(item) === group.id)
+        .sort(compareByNameAndSlot);
+
+      if (groupItems.length === 0) return '';
+
+      const isCollapsed = Boolean(collapsedGroups[group.id]);
+      const groupWeight = groupItems.reduce((sum, it) => sum + getItemTotalWeight(it), 0);
+
+      return `
+        <div class="inv-group" style="margin-bottom:10px;">
+          <button
+            type="button"
+            class="inv-group-toggle"
+            data-group="${group.id}"
+            style="width:100%; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:7px 10px; margin-bottom:${isCollapsed ? '0' : '8px'}; border-radius:8px; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.09); color:inherit; cursor:pointer; text-align:left;"
+          >
+            <span style="display:flex; align-items:center; gap:6px; font-size:12px; font-weight:700; letter-spacing:0.04em; text-transform:uppercase; color:var(--gold);">
+              <span style="font-size:11px; opacity:0.85;">${isCollapsed ? '▸' : '▾'}</span>
+              <span>${group.icon} ${group.label}</span>
+              <span style="opacity:0.7; font-weight:600;">(${groupItems.length})</span>
+            </span>
+            <span class="subtitle" style="font-size:11.5px; white-space:nowrap;">
+              ${formatKg(groupWeight)} kg
+            </span>
+          </button>
+
+          ${isCollapsed ? '' : groupItems.map(item => renderItemRow(char, item, containers)).join('')}
+        </div>
+      `;
+    }).join('');
   }
 
   function render(container, char, onSave) {
@@ -29,10 +301,15 @@ window.Inventory = (() => {
     const locItems = char.items.filter(i => CharRules.getItemLocation(i) === activeContainerId);
     const filtered = activeFilter === 'all'
       ? locItems
-      : locItems.filter(i => {
-        if (activeFilter === 'armor') return i.type === 'armor' || i.type === 'shield';
-        return i.type === activeFilter;
-      });
+      : locItems.filter(i => getGroupId(i) === activeFilter);
+
+    const counts = {
+      all: locItems.length,
+      weapon: locItems.filter(i => getGroupId(i) === 'weapon').length,
+      armor: locItems.filter(i => getGroupId(i) === 'armor').length,
+      consumable: locItems.filter(i => getGroupId(i) === 'consumable').length,
+      gear: locItems.filter(i => getGroupId(i) === 'gear').length
+    };
 
     const containerTabsHtml = containers.map(c => {
       const count = char.items.filter(i => CharRules.getItemLocation(i) === c.id).length;
@@ -45,14 +322,24 @@ window.Inventory = (() => {
     }).join('');
 
     const filterBtns = [
-      { id: 'all', label: `Todos (${locItems.length})` },
-      { id: 'weapon', label: '⚔️ Armas' },
-      { id: 'armor', label: '🛡️ Proteção' },
-      { id: 'consumable', label: '🧪 Consumíveis' },
-      { id: 'gear', label: '🎒 Geral' }
+      { id: 'all', label: `Todos (${counts.all})` },
+      { id: 'weapon', label: `⚔️ Armas${counts.weapon ? ` (${counts.weapon})` : ''}` },
+      { id: 'armor', label: `🛡️ Armaduras${counts.armor ? ` (${counts.armor})` : ''}` },
+      { id: 'consumable', label: `🧪 Consumíveis${counts.consumable ? ` (${counts.consumable})` : ''}` },
+      { id: 'gear', label: `🎒 Geral${counts.gear ? ` (${counts.gear})` : ''}` }
     ].map(f => `
-      <button type="button" class="btn btn-sm ${activeFilter === f.id ? 'btn-gold' : 'btn-secondary'} inv-filter" data-f="${f.id}">
+      <button type="button" class="btn btn-sm ${activeFilter === f.id ? 'btn-gold' : 'btn-secondary'} inv-filter" data-f="${f.id}" style="white-space:nowrap; font-size:12px; padding:5px 9px;">
         ${f.label}
+      </button>
+    `).join('');
+
+    const sortBtns = [
+      { id: 'type', label: 'Por Tipo' },
+      { id: 'az', label: 'A–Z' },
+      { id: 'weight', label: 'Peso ↓' }
+    ].map(s => `
+      <button type="button" class="btn btn-sm ${sortMode === s.id ? 'btn-gold' : 'btn-ghost'} inv-sort" data-sort="${s.id}" style="font-size:11.5px; padding:4px 8px;">
+        ${s.label}
       </button>
     `).join('');
 
@@ -118,20 +405,28 @@ window.Inventory = (() => {
             <span class="tag">PL: ${cur.pl || 0}</span>
           </div>
         </div>
+
+        ${renderEquippedNowCard(char, locItems)}
       ` : ''}
 
       <div class="card">
         <div class="card-header">
-          <h3>${AppUtils.esc(currentCont.icon || '🎒')} ${isCarried ? 'Mochila & Equipamentos' : AppUtils.esc(currentCont.name)}</h3>
+          <h3>${AppUtils.esc(currentCont.icon || '🎒')} ${isCarried ? 'Todos os Itens' : AppUtils.esc(currentCont.name)}</h3>
           <button type="button" id="btn-add-item" class="btn btn-primary btn-sm">+ Novo Item</button>
         </div>
-        <div class="row-wrap" style="margin:10px 0;">${filterBtns}</div>
 
-        ${filtered.length === 0 ? `
-          <p class="subtitle" style="text-align:center; padding:14px 0;">
-            Nenhum item nesta aba${!isCarried ? '. Use "+ Novo Item" ou mova itens de outro local.' : '.'}
-          </p>
-        ` : filtered.map(item => renderItemRow(char, item, containers)).join('')}
+        <div style="display:flex; gap:5px; overflow-x:auto; padding:10px 0 6px;">
+          ${filterBtns}
+        </div>
+
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:4px 0 10px; border-bottom:1px solid rgba(255,255,255,0.08); margin-bottom:10px;">
+          <span class="subtitle" style="font-size:11.5px;">Ordenar:</span>
+          <div style="display:flex; gap:4px; align-items:center;">
+            ${sortBtns}
+          </div>
+        </div>
+
+        ${renderItemsListHtml(char, filtered, containers)}
       </div>
     `;
 
@@ -155,6 +450,7 @@ window.Inventory = (() => {
 
     document.getElementById('btn-add-item').onclick = () => openItemModal(char, null, onSave, activeContainerId);
 
+    // Filtros
     container.querySelectorAll('.inv-filter').forEach(btn => {
       btn.onclick = () => {
         activeFilter = btn.dataset.f;
@@ -162,15 +458,61 @@ window.Inventory = (() => {
       };
     });
 
+    // Ordenação
+    container.querySelectorAll('.inv-sort').forEach(btn => {
+      btn.onclick = () => {
+        saveSortMode(btn.dataset.sort);
+        render(container, char, onSave);
+      };
+    });
+
+    // Recolher / expandir seções
+    container.querySelectorAll('.inv-group-toggle').forEach(btn => {
+      btn.onclick = () => {
+        const gid = btn.dataset.group;
+        collapsedGroups[gid] = !collapsedGroups[gid];
+        saveCollapsedGroups();
+        render(container, char, onSave);
+      };
+    });
+
+    // Desequipar rápido no topo ("Equipado Agora")
+    container.querySelectorAll('.unequip-quick-btn').forEach(btn => {
+      btn.onclick = () => {
+        const it = char.items.find(x => x.id === btn.dataset.id);
+        if (!it) return;
+        unequipItem(it);
+        onSave();
+        AppUtils.toast(`${it.name} desequipado.`);
+      };
+    });
+
+    // Equipar arma em Mão Principal / Mão Secundária
+    container.querySelectorAll('.item-slot-btn').forEach(btn => {
+      btn.onclick = () => {
+        const it = char.items.find(x => x.id === btn.dataset.id);
+        if (!it) return;
+        equipWeaponToSlot(char, it, btn.dataset.slot);
+        onSave();
+      };
+    });
+
+    // Equipar / desequipar armaduras, escudos, acessórios e armas legadas
     container.querySelectorAll('.item-equip-btn').forEach(btn => {
       btn.onclick = () => {
         const it = char.items.find(x => x.id === btn.dataset.id);
         if (!it) return;
         const willEquip = !it.equipped;
         if (willEquip && it.type === 'armor') {
-          char.items.forEach(x => { if (x.type === 'armor') x.equipped = false; });
+          char.items.forEach(x => {
+            if (x.type === 'armor') {
+              x.equipped = false;
+              x.equipSlot = null;
+            }
+          });
         }
         it.equipped = willEquip;
+        if (!willEquip) it.equipSlot = null;
         onSave();
       };
     });
@@ -251,24 +593,41 @@ window.Inventory = (() => {
     const icon = getIcon(item);
     const isCarried = CharRules.getItemLocation(item) === 'carried';
     const hasOtherLocs = containers.length > 1;
-
-    let details = '';
-    if (item.type === 'weapon') {
-      const st = CharRules.getWeaponStats(char, item);
-      details = `Atq ${DND55.formatMod(st.attackBonus)} • Dano ${st.damageFormula} (${st.damageType})`;
-      if (st.mastery && st.mastery.id !== 'nenhuma') details += ` • ${st.mastery.name}`;
-    } else if (item.type === 'armor') {
-      details = `CA Base ${item.armorClass || 11}${item.magicBonus ? ` ${DND55.formatMod(item.magicBonus)}` : ''} (${item.armorType || 'light'})`;
-    } else if (item.type === 'shield') {
-      const tot = (Number(item.acBonus) || 2) + (Number(item.magicBonus) || 0);
-      details = `+${tot} na CA quando equipado`;
-    } else if (item.type === 'consumable') {
-      details = item.useFormula ? `Fórmula: ${item.useFormula}` : 'Item consumível';
-    } else {
-      details = Number(item.acBonus) ? `+${item.acBonus} CA quando equipado` : '';
-    }
-
+    const details = getItemSummary(char, item);
+    const slotBadge = getSlotBadgeLabel(item);
     const canEquip = item.type !== 'consumable' && isCarried;
+
+    let equipControlsHtml = '';
+    if (canEquip && item.type === 'weapon') {
+      const isMain = item.equipped && item.equipSlot === 'main';
+      const isOff = item.equipped && item.equipSlot === 'offhand';
+      const isLegacyEquipped = item.equipped && !isMain && !isOff;
+      equipControlsHtml = `
+        <button type="button" class="btn btn-sm ${isMain ? 'btn-gold' : 'btn-secondary'} item-slot-btn" data-id="${item.id}" data-slot="main">
+          ${isMain ? '✓ Principal' : 'Principal'}
+        </button>
+        <button type="button" class="btn btn-sm ${isOff ? 'btn-gold' : 'btn-secondary'} item-slot-btn" data-id="${item.id}" data-slot="offhand">
+          ${isOff ? '✓ Secundária' : 'Secundária'}
+        </button>
+        ${isLegacyEquipped ? `
+          <button type="button" class="btn btn-sm btn-gold item-equip-btn" data-id="${item.id}">
+            ✓ Equipado
+          </button>
+        ` : ''}
+      `;
+    } else if (canEquip) {
+      equipControlsHtml = `
+        <button type="button" class="btn btn-sm ${item.equipped ? 'btn-gold' : 'btn-secondary'} item-equip-btn" data-id="${item.id}">
+          ${item.equipped ? '✓ Equipado' : 'Equipar'}
+        </button>
+      `;
+    } else if (item.type === 'consumable') {
+      equipControlsHtml = `
+        <button type="button" class="btn btn-sm btn-primary item-use-btn" data-id="${item.id}">
+          🧪 Usar${item.useFormula ? ` (${AppUtils.esc(item.useFormula)})` : ''}
+        </button>
+      `;
+    }
 
     return `
       <div class="card" style="padding:10px 12px; margin-bottom:8px; ${item.equipped && isCarried ? 'border-color:var(--gold);' : ''}">
@@ -277,22 +636,14 @@ window.Inventory = (() => {
             <strong>${AppUtils.esc(icon)} ${AppUtils.esc(item.name)}</strong>
             ${qty > 1 ? `<span class="tag">×${qty}</span>` : ''}
             ${weightTag}
-            ${item.equipped && isCarried ? '<span class="tag gold">Equipado</span>' : ''}
+            ${slotBadge ? `<span class="tag gold">${AppUtils.esc(slotBadge)}</span>` : ''}
             ${details ? `<div class="subtitle" style="margin-top:3px;">${AppUtils.esc(details)}</div>` : ''}
             ${item.properties ? `<div class="subtitle">${AppUtils.esc(item.properties)}</div>` : ''}
             ${item.notes ? `<div class="subtitle" style="margin-top:2px;">${AppUtils.esc(item.notes)}</div>` : ''}
           </div>
         </div>
         <div class="row-wrap" style="margin-top:8px; gap:6px;">
-          ${canEquip ? `
-            <button type="button" class="btn btn-sm ${item.equipped ? 'btn-gold' : 'btn-secondary'} item-equip-btn" data-id="${item.id}">
-              ${item.equipped ? '✓ Equipado' : 'Equipar'}
-            </button>
-          ` : item.type === 'consumable' ? `
-            <button type="button" class="btn btn-sm btn-primary item-use-btn" data-id="${item.id}">
-              🧪 Usar${item.useFormula ? ` (${AppUtils.esc(item.useFormula)})` : ''}
-            </button>
-          ` : ''}
+          ${equipControlsHtml}
           ${hasOtherLocs ? `
             <button type="button" class="btn btn-sm btn-secondary item-move-btn" data-id="${item.id}">⇄ Mover</button>
           ` : ''}
@@ -322,7 +673,8 @@ window.Inventory = (() => {
       location: targetLocation || 'carried',
       qty: 1,
       weight: 0.5,
-      equipped: (targetLocation || 'carried') === 'carried',
+      equipped: false,
+      equipSlot: null,
       damageDice: '1d6',
       damageType: 'Cortante',
       ability: 'finesse',
@@ -342,10 +694,16 @@ window.Inventory = (() => {
     };
     if (!data.icon) data.icon = getIcon(data);
     if (!data.location) data.location = targetLocation || 'carried';
+    if (data.equipSlot === undefined) data.equipSlot = null;
 
     function addFromCatalog(preset) {
       const dest = targetLocation || 'carried';
       const addQty = preset.qty || 1;
+      const hasMainWeapon = (char.items || []).some(
+        x => x.type === 'weapon' && CharRules.getItemLocation(x) === 'carried' && x.equipped && x.equipSlot === 'main'
+      );
+      const autoEquipMain = dest === 'carried' && preset.type === 'weapon' && !hasMainWeapon;
+
       const newItem = {
         id: AppUtils.uid('item'),
         icon: preset.icon || getIcon(preset),
@@ -354,7 +712,8 @@ window.Inventory = (() => {
         location: dest,
         qty: addQty,
         weight: Number(preset.weight) || 0,
-        equipped: dest === 'carried' && preset.type === 'weapon',
+        equipped: autoEquipMain,
+        equipSlot: autoEquipMain ? 'main' : null,
         damageDice: preset.damageDice || '1d4',
         damageType: preset.damageType || 'Contundente',
         ability: preset.ability || 'str',
@@ -426,9 +785,15 @@ window.Inventory = (() => {
           </button>
         `).join('');
 
+        let lastSub = null;
         const rowsHtml = catList.length === 0
           ? '<p class="subtitle" style="text-align:center; padding:18px 8px;">Nenhum item encontrado. Use a aba "✨ Criar Personalizado" para itens exclusivos do mestre.</p>'
           : catList.map((it, idx) => {
+            const subDivider = it.sub && it.sub !== lastSub
+              ? `<div style="padding:6px 10px; font-size:11px; font-weight:700; letter-spacing:0.05em; text-transform:uppercase; color:var(--gold); background:rgba(255,255,255,0.04); border-bottom:1px solid rgba(255,255,255,0.08);">${AppUtils.esc(it.sub)}</div>`
+              : '';
+            lastSub = it.sub || lastSub;
+
             const masterName = it.mastery ? DND55.getMasteryById(it.mastery)?.name : '';
             const extraInfo = it.type === 'weapon'
               ? `${it.damageDice} ${it.damageType}${masterName && it.mastery !== 'nenhuma' ? ` • ${masterName}` : ''}`
@@ -440,6 +805,7 @@ window.Inventory = (() => {
             const totalW = (Number(it.weight) || 0) * (it.qty || 1);
 
             return `
+              ${subDivider}
               <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 10px; border-bottom:1px solid rgba(255,255,255,0.07);">
                 <div style="min-width:0; flex:1;">
                   <div style="font-weight:600; font-size:14px;">
@@ -651,6 +1017,28 @@ window.Inventory = (() => {
         <button type="button" class="btn btn-sm ${data.icon === em ? 'btn-gold' : 'btn-secondary'} emoji-pick" data-em="${em}" style="padding:4px 7px; font-size:15px;">${em}</button>
       `).join('');
 
+      let equipFieldHtml = '';
+      if (data.type === 'weapon' && data.location === 'carried') {
+        const currentSlotVal = data.equipped ? (data.equipSlot || 'main') : '';
+        equipFieldHtml = `
+          <div class="form-group" style="margin-bottom:12px;">
+            <label>Estado de Uso</label>
+            <select id="it-equip-slot">
+              <option value="" ${currentSlotVal === '' ? 'selected' : ''}>🎒 Na mochila (não equipada)</option>
+              <option value="main" ${currentSlotVal === 'main' ? 'selected' : ''}>⚔️ Mão Principal</option>
+              <option value="offhand" ${currentSlotVal === 'offhand' ? 'selected' : ''}>🗡️ Mão Secundária</option>
+            </select>
+          </div>
+        `;
+      } else if (data.type !== 'consumable' && data.location === 'carried') {
+        equipFieldHtml = `
+          <label class="check-item" style="margin-bottom:12px;">
+            <input type="checkbox" id="it-equipped" ${data.equipped ? 'checked' : ''}>
+            <span>Equipado agora</span>
+          </label>
+        `;
+      }
+
       const html = `
         ${modeSwitcher}
         <div class="form-group">
@@ -698,12 +1086,7 @@ window.Inventory = (() => {
           <label>Notas / Efeito Especial (opcional)</label>
           <textarea id="it-notes" placeholder="Detalhes extras do item...">${AppUtils.esc(data.notes || '')}</textarea>
         </div>
-        ${data.type !== 'consumable' && data.location === 'carried' ? `
-          <label class="check-item" style="margin-bottom:12px;">
-            <input type="checkbox" id="it-equipped" ${data.equipped ? 'checked' : ''}>
-            <span>Equipado agora</span>
-          </label>
-        ` : ''}
+        ${equipFieldHtml}
         <button type="button" id="btn-save-item" class="btn btn-primary btn-block">Salvar Item</button>
       `;
 
@@ -727,8 +1110,12 @@ window.Inventory = (() => {
         document.getElementById('it-icon').oninput = e => { data.icon = e.target.value.trim() || '🎒'; };
         document.getElementById('it-type').onchange = e => {
           data.type = e.target.value;
+          if (data.type !== 'weapon') data.equipSlot = null;
           if (data.type === 'shield' && !data.acBonus) data.acBonus = 2;
-          if (data.type === 'consumable') data.equipped = false;
+          if (data.type === 'consumable') {
+            data.equipped = false;
+            data.equipSlot = null;
+          }
           renderModal();
         };
 
@@ -738,8 +1125,21 @@ window.Inventory = (() => {
         document.getElementById('it-props').oninput = e => { data.properties = e.target.value; };
         document.getElementById('it-notes').oninput = e => { data.notes = e.target.value; };
 
+        const slotEl = document.getElementById('it-equip-slot');
+        if (slotEl) {
+          slotEl.onchange = () => {
+            data.equipSlot = slotEl.value || null;
+            data.equipped = Boolean(data.equipSlot);
+          };
+        }
+
         const eqEl = document.getElementById('it-equipped');
-        if (eqEl) eqEl.onchange = () => { data.equipped = eqEl.checked; };
+        if (eqEl) {
+          eqEl.onchange = () => {
+            data.equipped = eqEl.checked;
+            if (!data.equipped) data.equipSlot = null;
+          };
+        }
 
         if (data.type === 'weapon') {
           document.getElementById('it-dmg-dice').oninput = e => { data.damageDice = e.target.value; };
@@ -771,9 +1171,30 @@ window.Inventory = (() => {
             return;
           }
           data.name = data.name.trim();
-          if (data.location !== 'carried') data.equipped = false;
+          if (data.location !== 'carried') {
+            data.equipped = false;
+            data.equipSlot = null;
+          }
           if (data.type === 'armor' && data.equipped) {
-            char.items.forEach(x => { if (x.type === 'armor' && x.id !== data.id) x.equipped = false; });
+            char.items.forEach(x => {
+              if (x.type === 'armor' && x.id !== data.id) {
+                x.equipped = false;
+                x.equipSlot = null;
+              }
+            });
+          }
+          if (data.type === 'weapon' && data.equipped && data.equipSlot) {
+            char.items.forEach(x => {
+              if (
+                x.id !== data.id &&
+                x.type === 'weapon' &&
+                CharRules.getItemLocation(x) === 'carried' &&
+                x.equipSlot === data.equipSlot
+              ) {
+                x.equipped = false;
+                x.equipSlot = null;
+              }
+            });
           }
           if (isEdit) {
             const idx = char.items.findIndex(x => x.id === data.id);
@@ -963,7 +1384,10 @@ window.Inventory = (() => {
               char.items = char.items.filter(x => x.id !== item.id);
             } else {
               item.location = destId;
-              if (destId !== 'carried') item.equipped = false;
+              if (destId !== 'carried') {
+                item.equipped = false;
+                item.equipSlot = null;
+              }
             }
           } else {
             item.qty = maxQty - qToMove;
@@ -975,6 +1399,7 @@ window.Inventory = (() => {
               split.qty = qToMove;
               split.location = destId;
               split.equipped = false;
+              split.equipSlot = null;
               char.items.push(split);
             }
           }
