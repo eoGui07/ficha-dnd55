@@ -9,6 +9,14 @@ window.Inventory = (() => {
     { id: 'gear', label: 'Equipamentos & Outros', icon: '🎒' }
   ];
 
+  const COIN_TYPES = [
+    { key: 'pc', label: 'PC', name: 'Cobre' },
+    { key: 'pp', label: 'PP', name: 'Prata' },
+    { key: 'pe', label: 'PE', name: 'Electro' },
+    { key: 'po', label: 'PO', name: 'Ouro' },
+    { key: 'pl', label: 'PL', name: 'Platina' }
+  ];
+
   let activeContainerId = 'carried';
   let activeFilter = 'all';
   let sortMode = loadSortMode(); // 'type' | 'az' | 'weight'
@@ -49,6 +57,100 @@ window.Inventory = (() => {
     const num = Math.round((Number(val) || 0) * 100) / 100;
     return String(num).replace('.', ',');
   }
+
+  // ==================== HELPERS DE MOEDAS POR LOCAL ====================
+
+  function emptyCurrency() {
+    return { pc: 0, pp: 0, pe: 0, po: 0, pl: 0 };
+  }
+
+  function normalizeCurrency(cur) {
+    const out = emptyCurrency();
+    if (!cur || typeof cur !== 'object') return out;
+    COIN_TYPES.forEach(({ key }) => {
+      out[key] = Math.max(0, Math.floor(Number(cur[key]) || 0));
+    });
+    return out;
+  }
+
+  function getCurrency(char, containerId = 'carried') {
+    if (containerId === 'carried') return normalizeCurrency(char?.currency);
+    const cont = (char?.containers || []).find(c => c.id === containerId);
+    return normalizeCurrency(cont?.currency);
+  }
+
+  function getCurrencyRef(char, containerId = 'carried') {
+    if (containerId === 'carried') {
+      char.currency = normalizeCurrency(char.currency);
+      return char.currency;
+    }
+    char.containers = Array.isArray(char.containers) ? char.containers : [];
+    const cont = char.containers.find(c => c.id === containerId);
+    if (!cont) return emptyCurrency();
+    cont.currency = normalizeCurrency(cont.currency);
+    return cont.currency;
+  }
+
+  function getTotalCoins(cur) {
+    const c = normalizeCurrency(cur);
+    return c.pc + c.pp + c.pe + c.po + c.pl;
+  }
+
+  function getCoinsWeightKg(cur) {
+    const total = getTotalCoins(cur);
+    // 50 moedas = 0,5 kg (0,01 kg por moeda)
+    return Math.round(total) / 100;
+  }
+
+  function getTotalCurrencyAll(char) {
+    const total = emptyCurrency();
+    CharRules.getContainers(char).forEach(c => {
+      const cur = getCurrency(char, c.id);
+      COIN_TYPES.forEach(({ key }) => {
+        total[key] += cur[key];
+      });
+    });
+    return total;
+  }
+
+  function formatCurrencySummary(cur) {
+    const c = normalizeCurrency(cur);
+    return COIN_TYPES
+      .filter(({ key }) => c[key] > 0)
+      .map(({ key, label }) => `${c[key]} ${label}`)
+      .join(', ');
+  }
+
+  function getContainerCarry(char, containerId, currentCont) {
+    const base = CharRules.getCarryWeight(char, containerId);
+    if (containerId === 'carried') return base;
+
+    const cur = getCurrency(char, containerId);
+    const totalCoins = getTotalCoins(cur);
+    const coinWeightKg = getCoinsWeightKg(cur);
+
+    // Evita dupla contagem caso CharRules.getCarryWeight passe a somar moedas de containers no futuro
+    const baseCoinKg = Number(base.coinWeightKg) || 0;
+    const itemsKg = base.itemsKg !== undefined
+      ? Math.round((Number(base.itemsKg) || 0) * 100) / 100
+      : Math.round(Math.max(0, (Number(base.current) || 0) - baseCoinKg) * 100) / 100;
+
+    const current = Math.round((itemsKg + coinWeightKg) * 100) / 100;
+    const max = Number(base.max) || Number(currentCont?.maxWeight) || 0;
+    const overloaded = max > 0 && current > max;
+
+    return {
+      ...base,
+      itemsKg,
+      coinWeightKg,
+      totalCoins,
+      current,
+      max,
+      overloaded
+    };
+  }
+
+  // ==================== HELPERS DE ITENS ====================
 
   function getIcon(item) {
     return window.ItemCatalog ? ItemCatalog.getItemIcon(item) : '🎒';
@@ -248,7 +350,7 @@ window.Inventory = (() => {
       return sorted.map(item => renderItemRow(char, item, containers)).join('');
     }
 
-    // Modo Por Tipo + Todos: seções agrupadas recolhíveis (Armas -> Armaduras & Escudos -> Consumíveis & Munição -> Equipamentos & Outros)
+    // Modo Por Tipo + Todos: seções agrupadas recolhíveis
     return ITEM_GROUPS.map(group => {
       const groupItems = filtered
         .filter(item => getGroupId(item) === group.id)
@@ -294,9 +396,18 @@ window.Inventory = (() => {
 
     const currentCont = containers.find(c => c.id === activeContainerId) || containers[0];
     const isCarried = activeContainerId === 'carried';
-    const cur = char.currency || { pc: 0, pp: 0, pe: 0, po: 0, pl: 0 };
-    const carry = CharRules.getCarryWeight(char, activeContainerId);
+    const cur = getCurrency(char, activeContainerId);
+    const carry = getContainerCarry(char, activeContainerId, currentCont);
     const pct = carry.max > 0 ? Math.min(100, Math.round((carry.current / carry.max) * 100)) : 0;
+
+    const grandCur = getTotalCurrencyAll(char);
+    const grandTotalCoins = getTotalCoins(grandCur);
+    const grandWeightKg = getCoinsWeightKg(grandCur);
+    const carriedCoins = getTotalCoins(getCurrency(char, 'carried'));
+    const storedElsewhereCoins = grandTotalCoins - carriedCoins;
+    const otherWithCoins = containers.find(
+      c => c.id !== activeContainerId && getTotalCoins(getCurrency(char, c.id)) > 0
+    );
 
     const locItems = char.items.filter(i => CharRules.getItemLocation(i) === activeContainerId);
     const filtered = activeFilter === 'all'
@@ -313,10 +424,11 @@ window.Inventory = (() => {
 
     const containerTabsHtml = containers.map(c => {
       const count = char.items.filter(i => CharRules.getItemLocation(i) === c.id).length;
+      const tabCoins = getTotalCoins(getCurrency(char, c.id));
       const active = c.id === activeContainerId;
       return `
         <button type="button" class="btn btn-sm ${active ? 'btn-gold' : 'btn-secondary'} cont-tab-btn" data-cid="${c.id}" style="white-space:nowrap;">
-          ${AppUtils.esc(c.icon || '📦')} ${AppUtils.esc(c.name)} <span style="opacity:0.75;">(${count})</span>
+          ${AppUtils.esc(c.icon || '📦')} ${AppUtils.esc(c.name)} <span style="opacity:0.75;">(${count}${tabCoins > 0 ? ' • 💰' : ''})</span>
         </button>
       `;
     }).join('');
@@ -373,41 +485,51 @@ window.Inventory = (() => {
           </div>
         ` : ''}
 
-        ${isCarried ? `
-          <p class="subtitle">
-            Itens: <strong>${formatKg(carry.itemsKg)} kg</strong> •
-            Moedas: <strong>${formatKg(carry.coinWeightKg)} kg</strong> (${carry.totalCoins} moedas, 0,5 kg / 50)
-            ${carry.overloaded ? '<br><strong style="color:#ff7b7b;">⚠️ Atenção: acima da capacidade!</strong>' : ''}
-          </p>
-        ` : `
-          <p class="subtitle" style="margin-top:4px;">
-            ${carry.max > 0
-              ? `Limite definido: ${formatKg(carry.max)} kg.${carry.overloaded ? ' <strong style="color:#ff7b7b;">⚠️ Acima do limite!</strong>' : ''}`
-              : 'Sem limite de peso configurado (toque em ⚙️ para definir se quiser).'}
-          </p>
-        `}
+        <p class="subtitle" style="margin-top:4px;">
+          Itens: <strong>${formatKg(carry.itemsKg)} kg</strong> •
+          Moedas: <strong>${formatKg(carry.coinWeightKg)} kg</strong> (${carry.totalCoins} moedas, 0,5 kg / 50)
+          ${!isCarried ? `<br>${carry.max > 0 ? `Limite definido: ${formatKg(carry.max)} kg.` : 'Sem limite de peso configurado (toque em ⚙️ para definir se quiser).'}` : ''}
+          ${carry.overloaded ? '<br><strong style="color:#ff7b7b;">⚠️ Atenção: acima da capacidade!</strong>' : ''}
+        </p>
       </div>
 
-      ${isCarried ? `
-        <div class="card">
-          <div class="card-header">
-            <div>
-              <h3>💰 Moedas</h3>
-              <span class="subtitle">${carry.totalCoins} moedas • ${formatKg(carry.coinWeightKg)} kg</span>
-            </div>
-            <button type="button" id="btn-edit-currency" class="btn btn-secondary btn-sm">Alterar</button>
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h3>💰 ${isCarried ? 'Moedas' : `Moedas — ${AppUtils.esc(currentCont.icon || '📦')} ${AppUtils.esc(currentCont.name)}`}</h3>
+            <span class="subtitle">${carry.totalCoins} moedas • ${formatKg(carry.coinWeightKg)} kg</span>
           </div>
-          <div class="row-wrap" style="margin-top:8px;">
-            <span class="tag">PC: ${cur.pc || 0}</span>
-            <span class="tag">PP: ${cur.pp || 0}</span>
-            <span class="tag">PE: ${cur.pe || 0}</span>
-            <span class="tag gold">PO: ${cur.po || 0}</span>
-            <span class="tag">PL: ${cur.pl || 0}</span>
-          </div>
+          <button type="button" id="btn-edit-currency" class="btn btn-secondary btn-sm">Alterar</button>
         </div>
 
-        ${renderEquippedNowCard(char, locItems)}
-      ` : ''}
+        <div class="row-wrap" style="margin-top:8px;">
+          <span class="tag">PC: ${cur.pc || 0}</span>
+          <span class="tag">PP: ${cur.pp || 0}</span>
+          <span class="tag">PE: ${cur.pe || 0}</span>
+          <span class="tag gold">PO: ${cur.po || 0}</span>
+          <span class="tag">PL: ${cur.pl || 0}</span>
+        </div>
+
+        ${containers.length > 1 ? `
+          <div class="row" style="gap:6px; margin-top:10px;">
+            ${isCarried ? `
+              <button type="button" id="btn-cur-deposit" class="btn btn-primary btn-sm" style="flex:1;">📥 Guardar em Local</button>
+              <button type="button" id="btn-cur-withdraw" class="btn btn-secondary btn-sm" style="flex:1;">📤 Sacar de Local</button>
+            ` : `
+              <button type="button" id="btn-cur-withdraw" class="btn btn-primary btn-sm" style="flex:1;">📤 Sacar para Comigo</button>
+              <button type="button" id="btn-cur-deposit" class="btn btn-secondary btn-sm" style="flex:1;">📥 Depositar / Mover</button>
+            `}
+          </div>
+        ` : ''}
+
+        ${containers.length > 1 && storedElsewhereCoins > 0 ? `
+          <div class="subtitle" style="margin-top:8px; font-size:11.5px;">
+            Total em todos os locais: <strong>${formatCurrencySummary(grandCur)}</strong> (${grandTotalCoins} moedas • ${formatKg(grandWeightKg)} kg)
+          </div>
+        ` : ''}
+      </div>
+
+      ${isCarried ? renderEquippedNowCard(char, locItems) : ''}
 
       <div class="card">
         <div class="card-header">
@@ -446,7 +568,51 @@ window.Inventory = (() => {
     }
 
     const editCurBtn = document.getElementById('btn-edit-currency');
-    if (editCurBtn) editCurBtn.onclick = () => openCurrencyModal(char, onSave);
+    if (editCurBtn) editCurBtn.onclick = () => openCurrencyModal(char, onSave, activeContainerId);
+
+    const depositCurBtn = document.getElementById('btn-cur-deposit');
+    if (depositCurBtn) {
+      depositCurBtn.onclick = () => {
+        if (isCarried) {
+          if (getTotalCoins(getCurrency(char, 'carried')) <= 0) {
+            AppUtils.toast('Você não tem moedas com você para guardar.');
+            return;
+          }
+          const target = containers.find(c => c.id !== 'carried');
+          if (target) openCurrencyTransferModal(char, 'carried', target.id, onSave);
+        } else {
+          if (getTotalCoins(getCurrency(char, 'carried')) > 0) {
+            openCurrencyTransferModal(char, 'carried', activeContainerId, onSave);
+          } else if (otherWithCoins) {
+            openCurrencyTransferModal(char, otherWithCoins.id, activeContainerId, onSave);
+          } else {
+            AppUtils.toast('Não há moedas em outros locais para depositar ou mover.');
+          }
+        }
+      };
+    }
+
+    const withdrawCurBtn = document.getElementById('btn-cur-withdraw');
+    if (withdrawCurBtn) {
+      withdrawCurBtn.onclick = () => {
+        if (isCarried) {
+          const source = containers.find(
+            c => c.id !== 'carried' && getTotalCoins(getCurrency(char, c.id)) > 0
+          );
+          if (!source) {
+            AppUtils.toast('Nenhum outro local possui moedas para sacar.');
+            return;
+          }
+          openCurrencyTransferModal(char, source.id, 'carried', onSave);
+        } else {
+          if (getTotalCoins(getCurrency(char, activeContainerId)) <= 0) {
+            AppUtils.toast('Este local não tem moedas para sacar.');
+            return;
+          }
+          openCurrencyTransferModal(char, activeContainerId, 'carried', onSave);
+        }
+      };
+    }
 
     document.getElementById('btn-add-item').onclick = () => openItemModal(char, null, onSave, activeContainerId);
 
@@ -1218,7 +1384,8 @@ window.Inventory = (() => {
     const isEdit = Boolean(existing);
     const data = isEdit
       ? { ...existing }
-      : { id: AppUtils.uid('loc'), name: '', icon: '🐎', maxWeight: 0 };
+      : { id: AppUtils.uid('loc'), name: '', icon: '🐎', maxWeight: 0, currency: emptyCurrency() };
+    const storedCoins = isEdit ? getTotalCoins(existing.currency) : 0;
 
     const templates = [
       { icon: '🐎', name: 'Cavalo de Guerra (Alforjes)', maxWeight: 245 },
@@ -1257,7 +1424,7 @@ window.Inventory = (() => {
       <button type="button" id="btn-save-loc" class="btn btn-primary btn-block">Salvar Local</button>
       ${isEdit ? `
         <button type="button" id="btn-del-loc" class="btn btn-danger btn-block" style="margin-top:8px;">
-          Excluir Local (devolve itens para Comigo)
+          Excluir Local (devolve itens e moedas para Comigo)
         </button>
       ` : ''}
     `;
@@ -1281,9 +1448,18 @@ window.Inventory = (() => {
         char.containers = Array.isArray(char.containers) ? char.containers : [];
         if (isEdit) {
           const idx = char.containers.findIndex(c => c.id === data.id);
-          if (idx >= 0) char.containers[idx] = { ...data, name, icon, maxWeight };
+          if (idx >= 0) {
+            char.containers[idx] = {
+              ...char.containers[idx],
+              ...data,
+              name,
+              icon,
+              maxWeight,
+              currency: normalizeCurrency(char.containers[idx].currency)
+            };
+          }
         } else {
-          const created = { id: data.id, name, icon, maxWeight };
+          const created = { id: data.id, name, icon, maxWeight, currency: emptyCurrency() };
           char.containers.push(created);
           activeContainerId = created.id;
         }
@@ -1295,15 +1471,31 @@ window.Inventory = (() => {
       const delBtn = document.getElementById('btn-del-loc');
       if (delBtn) {
         delBtn.onclick = () => {
-          if (!confirm(`Excluir "${existing.name}"? Todos os itens dele voltarão para "Comigo".`)) return;
+          const msg = storedCoins > 0
+            ? `Excluir "${existing.name}"? Todos os itens e ${storedCoins} moeda${storedCoins === 1 ? '' : 's'} dele voltarão para "Comigo".`
+            : `Excluir "${existing.name}"? Todos os itens dele voltarão para "Comigo".`;
+          if (!confirm(msg)) return;
+
           char.items.forEach(it => {
             if (CharRules.getItemLocation(it) === existing.id) it.location = 'carried';
           });
+          if (storedCoins > 0) {
+            const carriedRef = getCurrencyRef(char, 'carried');
+            const oldCur = normalizeCurrency(existing.currency);
+            COIN_TYPES.forEach(({ key }) => {
+              carriedRef[key] += oldCur[key];
+            });
+          }
+
           char.containers = char.containers.filter(c => c.id !== existing.id);
           activeContainerId = 'carried';
           App.closeModal();
           onSave();
-          AppUtils.toast('Local removido e itens devolvidos para Comigo.');
+          AppUtils.toast(
+            storedCoins > 0
+              ? 'Local removido; itens e moedas devolvidos para Comigo.'
+              : 'Local removido e itens devolvidos para Comigo.'
+          );
         };
       }
     });
@@ -1366,7 +1558,6 @@ window.Inventory = (() => {
           const destObj = others.find(c => c.id === destId);
           const qToMove = Math.max(1, Math.min(maxQty, moveQty));
 
-          // Tenta empilhar se já existir um item idêntico no destino (consumível/geral)
           const stackTarget = (item.type === 'consumable' || item.type === 'gear')
             ? char.items.find(x =>
               x.id !== item.id &&
@@ -1412,37 +1603,317 @@ window.Inventory = (() => {
     });
   }
 
-  function openCurrencyModal(char, onSave) {
-    const cur = char.currency || { pc: 0, pp: 0, pe: 0, po: 0, pl: 0 };
+  // ==================== MODAL: EDITAR MOEDAS DO LOCAL ====================
+
+  function openCurrencyModal(char, onSave, containerId = 'carried') {
+    const isCarried = containerId === 'carried';
+    const targetCont = isCarried
+      ? null
+      : CharRules.getContainers(char).find(c => c.id === containerId);
+    const cur = getCurrency(char, containerId);
+    const baseCarry = getContainerCarry(char, containerId, targetCont);
+    const modalTitle = isCarried
+      ? 'Alterar Moedas'
+      : `Alterar Moedas — ${targetCont?.icon || '📦'} ${targetCont?.name || 'Local'}`;
+
     const html = `
       <p class="subtitle" style="margin-bottom:10px;">Regra de peso: <strong>50 moedas = 0,5 kg</strong> (somando todos os tipos).</p>
       <div class="row">
-        <div class="form-group"><label>PC (Cobre)</label><input id="cur-pc" type="number" min="0" class="input" value="${cur.pc || 0}"></div>
-        <div class="form-group"><label>PP (Prata)</label><input id="cur-pp" type="number" min="0" class="input" value="${cur.pp || 0}"></div>
+        <div class="form-group"><label>PC (Cobre)</label><input id="cur-pc" type="number" min="0" step="1" class="input" value="${cur.pc || 0}"></div>
+        <div class="form-group"><label>PP (Prata)</label><input id="cur-pp" type="number" min="0" step="1" class="input" value="${cur.pp || 0}"></div>
       </div>
       <div class="row">
-        <div class="form-group"><label>PE (Electro)</label><input id="cur-pe" type="number" min="0" class="input" value="${cur.pe || 0}"></div>
-        <div class="form-group"><label>PO (Ouro)</label><input id="cur-po" type="number" min="0" class="input" value="${cur.po || 0}"></div>
+        <div class="form-group"><label>PE (Electro)</label><input id="cur-pe" type="number" min="0" step="1" class="input" value="${cur.pe || 0}"></div>
+        <div class="form-group"><label>PO (Ouro)</label><input id="cur-po" type="number" min="0" step="1" class="input" value="${cur.po || 0}"></div>
       </div>
-      <div class="form-group"><label>PL (Platina)</label><input id="cur-pl" type="number" min="0" class="input" value="${cur.pl || 0}"></div>
+      <div class="form-group"><label>PL (Platina)</label><input id="cur-pl" type="number" min="0" step="1" class="input" value="${cur.pl || 0}"></div>
+      <div id="cur-edit-preview" class="subtitle" style="margin-bottom:10px; font-size:12px;"></div>
       <button type="button" id="btn-save-cur" class="btn btn-primary btn-block">Salvar Moedas</button>
     `;
 
-    App.openModal('Alterar Moedas', html, () => {
-      document.getElementById('btn-save-cur').onclick = () => {
-        char.currency = {
-          pc: Math.max(0, Number(document.getElementById('cur-pc').value) || 0),
-          pp: Math.max(0, Number(document.getElementById('cur-pp').value) || 0),
-          pe: Math.max(0, Number(document.getElementById('cur-pe').value) || 0),
-          po: Math.max(0, Number(document.getElementById('cur-po').value) || 0),
-          pl: Math.max(0, Number(document.getElementById('cur-pl').value) || 0)
+    App.openModal(modalTitle, html, () => {
+      function readForm() {
+        return {
+          pc: Math.max(0, Math.floor(Number(document.getElementById('cur-pc').value) || 0)),
+          pp: Math.max(0, Math.floor(Number(document.getElementById('cur-pp').value) || 0)),
+          pe: Math.max(0, Math.floor(Number(document.getElementById('cur-pe').value) || 0)),
+          po: Math.max(0, Math.floor(Number(document.getElementById('cur-po').value) || 0)),
+          pl: Math.max(0, Math.floor(Number(document.getElementById('cur-pl').value) || 0))
         };
+      }
+
+      function updatePreview() {
+        const previewEl = document.getElementById('cur-edit-preview');
+        if (!previewEl) return;
+        const next = readForm();
+        const totalCoins = getTotalCoins(next);
+        const coinKg = getCoinsWeightKg(next);
+        const projectedTotal = Math.round(((baseCarry.itemsKg || 0) + coinKg) * 100) / 100;
+        let msg = `Total neste local: <strong>${totalCoins} moeda${totalCoins === 1 ? '' : 's'}</strong> (${formatKg(coinKg)} kg)`;
+        if (baseCarry.max > 0 && projectedTotal > baseCarry.max) {
+          msg += ` • <strong style="color:#ff7b7b;">⚠️ ${formatKg(projectedTotal)} / ${formatKg(baseCarry.max)} kg</strong>`;
+        }
+        previewEl.innerHTML = msg;
+      }
+
+      COIN_TYPES.forEach(({ key }) => {
+        const inp = document.getElementById(`cur-${key}`);
+        if (inp) inp.oninput = updatePreview;
+      });
+
+      document.getElementById('btn-save-cur').onclick = () => {
+        const ref = getCurrencyRef(char, containerId);
+        const next = readForm();
+        COIN_TYPES.forEach(({ key }) => { ref[key] = next[key]; });
         App.closeModal();
         onSave();
         AppUtils.toast('Moedas atualizadas!');
       };
+
+      updatePreview();
     });
   }
 
-  return { render, openItemModal, openCurrencyModal };
+  // ==================== MODAL: GUARDAR / SACAR / TRANSFERIR MOEDAS ====================
+
+  function openCurrencyTransferModal(char, initialFromId, initialToId, onSave) {
+    const containers = CharRules.getContainers(char);
+    if (containers.length < 2) {
+      AppUtils.toast('Crie outro local de armazenamento primeiro.');
+      return;
+    }
+
+    let fromId = containers.some(c => c.id === initialFromId) ? initialFromId : containers[0].id;
+    let toId = containers.some(c => c.id === initialToId && c.id !== fromId)
+      ? initialToId
+      : (containers.find(c => c.id !== fromId) || containers[0]).id;
+
+    let amounts = emptyCurrency();
+
+    function renderModal() {
+      const fromCont = containers.find(c => c.id === fromId) || containers[0];
+      const toCont = containers.find(c => c.id === toId) || containers[0];
+      const fromCur = getCurrency(char, fromId);
+      const fromTotalCoins = getTotalCoins(fromCur);
+      const toCarry = getContainerCarry(char, toId, toCont);
+
+      const optionsHtml = selectedId => containers.map(c => {
+        const cTotal = getTotalCoins(getCurrency(char, c.id));
+        return `<option value="${AppUtils.esc(c.id)}" ${c.id === selectedId ? 'selected' : ''}>${AppUtils.esc(c.icon || '📦')} ${AppUtils.esc(c.name)} (${cTotal})</option>`;
+      }).join('');
+
+      const rowsHtml = COIN_TYPES.map(({ key, label, name }) => {
+        const avail = fromCur[key] || 0;
+        const val = Math.min(avail, amounts[key] || 0);
+        amounts[key] = val;
+        return `
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:7px 0; border-bottom:1px solid rgba(255,255,255,0.08);">
+            <div style="min-width:90px;">
+              <strong style="${key === 'po' ? 'color:var(--gold);' : ''}">${label}</strong>
+              <span class="subtitle" style="font-size:11.5px;"> (${name})</span>
+              <div class="subtitle" style="font-size:11.5px;">Disp.: <strong>${avail}</strong></div>
+            </div>
+            <div style="display:flex; align-items:center; gap:5px;">
+              <input
+                id="ct-${key}"
+                type="number"
+                min="0"
+                max="${avail}"
+                step="1"
+                class="input ct-coin-inp"
+                data-key="${key}"
+                value="${val}"
+                ${avail === 0 ? 'disabled' : ''}
+                style="width:76px; text-align:center;"
+              >
+              <button
+                type="button"
+                class="btn btn-secondary btn-sm ct-preset-btn"
+                data-key="${key}"
+                data-q="${Math.floor(avail / 2)}"
+                ${avail < 2 ? 'disabled' : ''}
+                style="padding:4px 7px; font-size:11.5px;"
+              >½</button>
+              <button
+                type="button"
+                class="btn btn-secondary btn-sm ct-preset-btn"
+                data-key="${key}"
+                data-q="${avail}"
+                ${avail === 0 ? 'disabled' : ''}
+                style="padding:4px 7px; font-size:11.5px;"
+              >Tudo</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      const actionLabel = fromId === 'carried'
+        ? '📥 Guardar Moedas'
+        : toId === 'carried'
+          ? '📤 Sacar Moedas'
+          : '⇄ Transferir Moedas';
+
+      const html = `
+        <div style="display:flex; align-items:flex-end; gap:6px; margin-bottom:10px;">
+          <div class="form-group" style="flex:1; margin:0; min-width:0;">
+            <label>Origem</label>
+            <select id="ct-from">${optionsHtml(fromId)}</select>
+          </div>
+          <button type="button" id="ct-swap" class="btn btn-secondary btn-sm" title="Inverter origem e destino" style="height:38px; padding:0 10px; flex-shrink:0;">⇄</button>
+          <div class="form-group" style="flex:1; margin:0; min-width:0;">
+            <label>Destino</label>
+            <select id="ct-to">${optionsHtml(toId)}</select>
+          </div>
+        </div>
+
+        <div class="row" style="gap:6px; margin-bottom:8px;">
+          <button type="button" id="ct-clear-all" class="btn btn-secondary btn-sm" style="flex:1;">Limpar</button>
+          <button type="button" id="ct-fill-all" class="btn btn-gold btn-sm" style="flex:1;" ${fromTotalCoins === 0 ? 'disabled' : ''}>Tudo da Origem (${fromTotalCoins})</button>
+        </div>
+
+        <div style="margin-bottom:10px;">
+          ${rowsHtml}
+        </div>
+
+        <div id="ct-preview" class="subtitle" style="margin-bottom:10px; font-size:12px; line-height:1.45;"></div>
+
+        <button type="button" id="btn-confirm-cur-transfer" class="btn btn-primary btn-block">${actionLabel}</button>
+      `;
+
+      App.openModal('⇄ Transferir Moedas', html, () => {
+        function updatePreview() {
+          const previewEl = document.getElementById('ct-preview');
+          if (!previewEl) return;
+
+          const movingCoins = getTotalCoins(amounts);
+          const movingKg = getCoinsWeightKg(amounts);
+
+          if (movingCoins === 0) {
+            previewEl.innerHTML = 'Escolha a quantidade de moedas acima (regra: <strong>50 moedas = 0,5 kg</strong>).';
+            return;
+          }
+
+          const projectedCoinKg = Math.round(toCarry.totalCoins + movingCoins) / 100;
+          const projectedTotalKg = Math.round(((toCarry.itemsKg || 0) + projectedCoinKg) * 100) / 100;
+          const willOverload = toCarry.max > 0 && projectedTotalKg > toCarry.max;
+
+          let msg = `Transferindo: <strong>${movingCoins} moeda${movingCoins === 1 ? '' : 's'}</strong> (${formatKg(movingKg)} kg)`;
+          if (toCarry.max > 0) {
+            msg += `<br>Destino ficará com: <strong>${formatKg(projectedTotalKg)} / ${formatKg(toCarry.max)} kg</strong>`;
+            if (willOverload) {
+              msg += ` <strong style="color:#ff7b7b;">⚠️ Acima do limite!</strong>`;
+            }
+          }
+          previewEl.innerHTML = msg;
+        }
+
+        document.getElementById('ct-from').onchange = e => {
+          const nextFrom = e.target.value;
+          if (nextFrom === toId) toId = fromId;
+          fromId = nextFrom;
+          amounts = emptyCurrency();
+          renderModal();
+        };
+
+        document.getElementById('ct-to').onchange = e => {
+          const nextTo = e.target.value;
+          if (nextTo === fromId) fromId = toId;
+          toId = nextTo;
+          renderModal();
+        };
+
+        document.getElementById('ct-swap').onclick = () => {
+          const prev = fromId;
+          fromId = toId;
+          toId = prev;
+          amounts = emptyCurrency();
+          renderModal();
+        };
+
+        document.getElementById('ct-clear-all').onclick = () => {
+          amounts = emptyCurrency();
+          COIN_TYPES.forEach(({ key }) => {
+            const inp = document.getElementById(`ct-${key}`);
+            if (inp) inp.value = 0;
+          });
+          updatePreview();
+        };
+
+        document.getElementById('ct-fill-all').onclick = () => {
+          COIN_TYPES.forEach(({ key }) => {
+            const avail = fromCur[key] || 0;
+            amounts[key] = avail;
+            const inp = document.getElementById(`ct-${key}`);
+            if (inp) inp.value = avail;
+          });
+          updatePreview();
+        };
+
+        document.querySelectorAll('.ct-coin-inp').forEach(inp => {
+          inp.oninput = () => {
+            const key = inp.dataset.key;
+            const avail = fromCur[key] || 0;
+            const raw = parseInt(inp.value, 10);
+            amounts[key] = isNaN(raw) ? 0 : Math.max(0, Math.min(avail, raw));
+            updatePreview();
+          };
+        });
+
+        document.querySelectorAll('.ct-preset-btn').forEach(btn => {
+          btn.onclick = () => {
+            const key = btn.dataset.key;
+            const avail = fromCur[key] || 0;
+            const q = Math.max(0, Math.min(avail, Number(btn.dataset.q) || 0));
+            amounts[key] = q;
+            const inp = document.getElementById(`ct-${key}`);
+            if (inp) inp.value = q;
+            updatePreview();
+          };
+        });
+
+        document.getElementById('btn-confirm-cur-transfer').onclick = () => {
+          if (fromId === toId) {
+            AppUtils.toast('Escolha locais diferentes para origem e destino.');
+            return;
+          }
+
+          const realFrom = getCurrency(char, fromId);
+          const toMove = emptyCurrency();
+          let movingTotal = 0;
+          COIN_TYPES.forEach(({ key }) => {
+            const clamped = Math.max(0, Math.min(realFrom[key] || 0, Math.floor(Number(amounts[key]) || 0)));
+            toMove[key] = clamped;
+            movingTotal += clamped;
+          });
+
+          if (movingTotal <= 0) {
+            AppUtils.toast('Informe pelo menos 1 moeda para transferir.');
+            return;
+          }
+
+          const fromRef = getCurrencyRef(char, fromId);
+          const toRef = getCurrencyRef(char, toId);
+          COIN_TYPES.forEach(({ key }) => {
+            fromRef[key] = Math.max(0, (fromRef[key] || 0) - toMove[key]);
+            toRef[key] = (toRef[key] || 0) + toMove[key];
+          });
+
+          const summary = formatCurrencySummary(toMove);
+          let toastMsg = `Transferido ${summary} de ${fromCont.name} para ${toCont.name}!`;
+          if (fromId === 'carried') toastMsg = `Guardado ${summary} em ${toCont.icon || '📦'} ${toCont.name}!`;
+          else if (toId === 'carried') toastMsg = `Sacado ${summary} de ${fromCont.icon || '📦'} ${fromCont.name}!`;
+
+          App.closeModal();
+          onSave();
+          AppUtils.toast(toastMsg);
+        };
+
+        updatePreview();
+      });
+    }
+
+    renderModal();
+  }
+
+  return { render, openItemModal, openCurrencyModal, openCurrencyTransferModal };
 })();
