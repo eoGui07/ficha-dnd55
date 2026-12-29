@@ -99,6 +99,7 @@ window.StorageAPI = (() => {
     parsed.id = AppUtils.uid('char');
     parsed.items = Array.isArray(parsed.items) ? parsed.items : [];
     parsed.features = Array.isArray(parsed.features) ? parsed.features : [];
+    parsed.containers = Array.isArray(parsed.containers) ? parsed.containers : [];
     return save(parsed);
   }
 
@@ -199,23 +200,70 @@ window.CharRules = (() => {
     return dex + alert + extra;
   }
 
-  function getCarryWeight(char) {
-    const str = Number(char.abilities?.str) || 10;
-    const isPowerfulBuild = char.speciesId === 'golias' ||
-      (char.features || []).some(f => /porte poderoso/i.test(f.name || ''));
-    const mult = isPowerfulBuild ? 2 : 1;
-    const maxKg = Math.round(str * 6.8 * mult);
+  function getContainers(char) {
+    const extras = Array.isArray(char.containers) ? char.containers : [];
+    return [
+      { id: 'carried', name: 'Comigo', icon: '🎒', isPrimary: true, maxWeight: null },
+      ...extras
+    ];
+  }
+
+  function getItemLocation(item) {
+    return item?.location || 'carried';
+  }
+
+  // 50 moedas = 0,5 kg (sempre múltiplos limpos de 0,5 kg)
+  function getCoinWeight(char) {
+    const cur = char.currency || {};
+    const totalCoins =
+      (Number(cur.pc) || 0) +
+      (Number(cur.pp) || 0) +
+      (Number(cur.pe) || 0) +
+      (Number(cur.po) || 0) +
+      (Number(cur.pl) || 0);
+    const weightKg = Math.floor(Math.max(0, totalCoins) / 50) * 0.5;
+    return { totalCoins, weightKg };
+  }
+
+  function getCarryWeight(char, containerId = 'carried') {
     const items = Array.isArray(char.items) ? char.items : [];
-    const totalKg = items.reduce((sum, item) => {
+    const locItems = items.filter(it => getItemLocation(it) === containerId);
+    const itemsRaw = locItems.reduce((sum, item) => {
       const w = Number(item.weight) || 0;
       const q = item.qty !== undefined ? Number(item.qty) : 1;
       return sum + (w * Math.max(0, q));
     }, 0);
+    const itemsKg = Math.round(itemsRaw * 100) / 100;
+
+    if (containerId === 'carried') {
+      const str = Number(char.abilities?.str) || 10;
+      const isPowerfulBuild = char.speciesId === 'golias' ||
+        (char.features || []).some(f => /porte poderoso/i.test(f.name || ''));
+      const mult = isPowerfulBuild ? 2 : 1;
+      const maxKg = Math.round(str * 6.8 * mult);
+      const coins = getCoinWeight(char);
+      const current = Math.round((itemsKg + coins.weightKg) * 100) / 100;
+      return {
+        current,
+        itemsKg,
+        coinWeightKg: coins.weightKg,
+        totalCoins: coins.totalCoins,
+        max: maxKg,
+        overloaded: current > maxKg,
+        isPowerfulBuild
+      };
+    }
+
+    const cont = (char.containers || []).find(c => c.id === containerId);
+    const maxKg = Number(cont?.maxWeight) || 0;
     return {
-      current: Math.round(totalKg * 100) / 100,
+      current: itemsKg,
+      itemsKg,
+      coinWeightKg: 0,
+      totalCoins: 0,
       max: maxKg,
-      overloaded: totalKg > maxKg,
-      isPowerfulBuild
+      overloaded: maxKg > 0 && itemsKg > maxKg,
+      isPowerfulBuild: false
     };
   }
 
@@ -232,7 +280,9 @@ window.CharRules = (() => {
     const dex = getAbilityMod(char, 'dex');
     const con = getAbilityMod(char, 'con');
     const wis = getAbilityMod(char, 'wis');
-    const items = Array.isArray(char.items) ? char.items : [];
+    // Só conta itens que estão "Comigo"
+    const items = (Array.isArray(char.items) ? char.items : [])
+      .filter(i => getItemLocation(i) === 'carried');
 
     const equippedArmor = items.find(i => i.type === 'armor' && i.equipped);
     const equippedShields = items.filter(i => i.type === 'shield' && i.equipped);
@@ -309,7 +359,6 @@ window.CharRules = (() => {
     const attackBonus = abMod + prof + magic + extraAtk;
     const damageBonus = abMod + magic + extraDmg;
 
-    // 2ª Mão: sem Estilo Combate c/ Duas Armas, não soma modificador positivo de atributo
     const hasTwfStyle = Boolean(char.twoWeaponStyle);
     const offhandAbMod = hasTwfStyle ? abMod : Math.min(0, abMod);
     const offhandDamageBonus = offhandAbMod + magic + extraDmg;
@@ -377,6 +426,9 @@ window.CharRules = (() => {
     getSkillBonus,
     getPassivePerception,
     getInitiativeBonus,
+    getContainers,
+    getItemLocation,
+    getCoinWeight,
     getCarryWeight,
     resolveFeatureDesc,
     getAC,
