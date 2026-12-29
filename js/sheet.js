@@ -318,11 +318,34 @@ window.Sheet = (() => {
   // ==================== ABA 2: COMBATE & MAGIAS ====================
 
   function renderCombat(el, char) {
-    const equippedWeapons = (char.items || []).filter(i => i.type === 'weapon' && i.equipped && CharRules.getItemLocation(i) === 'carried');
+    const slotOrder = w => (w.equipSlot === 'main' ? 0 : w.equipSlot === 'offhand' ? 1 : 2);
+    const equippedWeapons = (char.items || [])
+      .filter(i => i.type === 'weapon' && i.equipped && CharRules.getItemLocation(i) === 'carried')
+      .sort((a, b) => slotOrder(a) - slotOrder(b) || String(a.name || '').localeCompare(String(b.name || ''), 'pt-BR'));
+
     const spellStats = CharRules.getSpellStats(char);
     const activeSlots = (char.spellSlots || []).filter(s => s.max > 0);
     const isRogue = char.classId === 'ladino' || /ladino/i.test(char.className || '');
     const sneakDice = `${Math.ceil((char.level || 1) / 2)}d6`;
+
+    // Defaults inteligentes para Ataque Duplo (priorizando Mão Principal / Secundária da Mochila)
+    if (equippedWeapons.length > 0) {
+      const mainSlotW = equippedWeapons.find(w => w.equipSlot === 'main');
+      const offSlotW = equippedWeapons.find(w => w.equipSlot === 'offhand');
+      const lightWeapons = equippedWeapons.filter(w => CharRules.getWeaponStats(char, w).isLight);
+      const pool = lightWeapons.length ? lightWeapons : equippedWeapons;
+
+      if (!equippedWeapons.some(w => w.id === dualMainId)) {
+        dualMainId = (mainSlotW || pool[0]).id;
+      }
+      if (!equippedWeapons.some(w => w.id === dualOffId)) {
+        const mainW = equippedWeapons.find(w => w.id === dualMainId);
+        if (offSlotW) dualOffId = offSlotW.id;
+        else if (mainW && (Number(mainW.qty) || 1) >= 2) dualOffId = mainW.id;
+        else if (pool.length >= 2) dualOffId = pool[1].id;
+        else dualOffId = pool[0].id;
+      }
+    }
 
     // Defaults inteligentes para Ataque Duplo
     if (equippedWeapons.length > 0) {
