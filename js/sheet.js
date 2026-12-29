@@ -318,7 +318,7 @@ window.Sheet = (() => {
   // ==================== ABA 2: COMBATE & MAGIAS ====================
 
   function renderCombat(el, char) {
-    const equippedWeapons = (char.items || []).filter(i => i.type === 'weapon' && i.equipped);
+    const equippedWeapons = (char.items || []).filter(i => i.type === 'weapon' && i.equipped && CharRules.getItemLocation(i) === 'carried');
     const spellStats = CharRules.getSpellStats(char);
     const activeSlots = (char.spellSlots || []).filter(s => s.max > 0);
     const isRogue = char.classId === 'ladino' || /ladino/i.test(char.className || '');
@@ -360,7 +360,7 @@ window.Sheet = (() => {
             <div style="padding:10px 12px; border-radius:10px; background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.08); margin-bottom:8px;">
               <div class="card-header">
                 <div>
-                  <strong>${AppUtils.esc(w.name)}</strong> ${(Number(w.qty) || 1) > 1 ? `<span class="tag">×${w.qty}</span>` : ''}
+                  <strong>${AppUtils.esc(window.ItemCatalog ? ItemCatalog.getItemIcon(w) : '⚔️')} ${AppUtils.esc(w.name)}</strong> ${(Number(w.qty) || 1) > 1 ? `<span class="tag">×${w.qty}</span>` : ''}
                   <div class="subtitle">${st.abilityShort} • ${AppUtils.esc(st.damageFormula)} ${AppUtils.esc(st.damageType)}</div>
                 </div>
                 ${st.mastery.id !== 'nenhuma' ? `<span class="tag gold">${AppUtils.esc(st.mastery.name)}</span>` : ''}
