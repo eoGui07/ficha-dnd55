@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dnd55-v2';
+const CACHE_NAME = 'dnd55-v3';
 const ASSETS = [
   './',
   './index.html',
@@ -13,6 +13,8 @@ const ASSETS = [
   './js/wizard.js',
   './js/inventory.js',
   './js/levelup.js',
+  './js/spells_data.js',
+  './js/spells.js',
   './js/sheet.js',
   './js/app.js'
 ];
