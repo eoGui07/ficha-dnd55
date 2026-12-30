@@ -1888,6 +1888,7 @@ window.DND55Subclasses = (() => {
         }
       },
       {
+{
         id: 'juramento_vinganca',
         name: 'Juramento da Vingança',
         tagline: 'Puna os Malfeitores a Qualquer Custo',
@@ -1925,12 +1926,54 @@ window.DND55Subclasses = (() => {
           20: [
             {
               name: 'Anjo Vingador',
-              desc: '[PENDENTE DO PDF] Ação Bônus (10 min; 1x/Descanso Longo ou espaço 5º) — enviar continuação da página 174 para completar os benefícios.'
+              desc: 'Ação Bônus (10 min; 1x/Descanso Longo ou espaço 5º): Aura Amedrontadora (inimigos que iniciam o turno na Aura de Proteção fazem SG SAB ou ficam Amedrontados por 1 min ou até sofrer dano; ataques contra eles têm Vantagem) e Voo (asas espectrais com Deslocamento de Voo de 18 m e pode pairar).'
+            }
+          ]
+        }
+      },
+      {
+        id: 'juramento_ancioes',
+        name: 'Juramento dos Anciões',
+        tagline: 'Preserve a Vida e a Luz no Mundo',
+        summary: 'Videiras espectrais que prendem inimigos, aura de resistência a danos mágicos, imortalidade em combate e conjuração ágil.',
+        alwaysPreparedSpells: {
+          3: ['Falar com Animais', 'Golpe Constritor'],
+          5: ['Passo Nebuloso', 'Raio Lunar'],
+          9: ['Crescimento de Plantas', 'Proteção contra Energia'],
+          13: ['Pele-Rocha', 'Tempestade Glacial'],
+          17: ['Comunhão com a Natureza', 'Passo Arbóreo']
+        },
+        featuresByLevel: {
+          3: [
+            {
+              name: 'A Ira da Natureza',
+              desc: 'Ação Usar Magia + 1 Canalizar Divindade: cada criatura à escolha à vista a até 4,5 m faz salvaguarda de Força ou fica Contida por 1 minuto (repete no fim de cada turno dela).'
+            },
+            {
+              name: 'Magias do Juramento dos Anciões',
+              desc: 'Sempre preparadas: Nv.3 Falar com Animais, Golpe Constritor; Nv.5 Passo Nebuloso, Raio Lunar; Nv.9 Crescimento de Plantas, Proteção contra Energia; Nv.13 Pele-Rocha, Tempestade Glacial; Nv.17 Comunhão com a Natureza, Passo Arbóreo.'
+            }
+          ],
+          7: [
+            {
+              name: 'Aura de Resistência',
+              desc: 'Você e aliados na Aura de Proteção têm Resistência a dano Necrótico, Psíquico e Radiante.'
+            }
+          ],
+          15: [
+            {
+              name: 'Sentinela Imortal',
+              desc: '1x/Descanso Longo, ao ser reduzido a 0 PV sem morte instantânea, fica com 1 PV e recupera PV iguais a 3× seu nível de Paladino. Além disso, você não pode envelhecer magicamente e sua aparência não envelhece.'
+            }
+          ],
+          20: [
+            {
+              name: 'Campeão Ancestral',
+              desc: 'Ação Bônus (1 min; 1x/Descanso Longo ou espaço 5º): Aliviar Desafio (inimigos na aura têm Desvantagem em salvaguardas contra suas magias e Canalizar Divindade), Magias Ágeis (magias com tempo de 1 ação podem ser conjuradas como Ação Bônus) e Regeneração (recupera 10 PV no início de cada turno).'
             }
           ]
         }
       }
-      // Juramento dos Anciões: pendente (páginas finais de Paladino ausentes no PDF)
     ]
   };
 
