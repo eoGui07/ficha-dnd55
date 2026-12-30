@@ -100,6 +100,8 @@ window.StorageAPI = (() => {
     parsed.items = Array.isArray(parsed.items) ? parsed.items : [];
     parsed.features = Array.isArray(parsed.features) ? parsed.features : [];
     parsed.containers = Array.isArray(parsed.containers) ? parsed.containers : [];
+    parsed.spellCards = Array.isArray(parsed.spellCards) ? parsed.spellCards : [];
+    parsed.activeConcentration = parsed.activeConcentration || null;
     return save(parsed);
   }
 
