@@ -624,3 +624,215 @@ textarea { min-height: 84px; resize: vertical; }
   height: 18px;
   accent-color: var(--gold);
 }
+
+/* ================= CARDS DE MAGIA & CATÁLOGO ================= */
+.spells-module { display: flex; flex-direction: column; gap: 10px; }
+
+.spell-stats-bar {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+.spell-stat {
+  background: rgba(255,255,255,0.04);
+  border: 1px solid rgba(255,255,255,0.09);
+  border-radius: 10px;
+  padding: 8px 6px;
+  text-align: center;
+}
+.spell-stat-label { display: block; font-size: 11px; opacity: 0.72; }
+.spell-stat strong { font-size: 14px; color: var(--gold, #d4af37); }
+
+.spell-warn-box {
+  background: rgba(212,175,55,0.12);
+  border: 1px solid rgba(212,175,55,0.45);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 13px;
+}
+
+.spell-conc-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--gold, #d4af37);
+  background: rgba(212,175,55,0.14);
+}
+
+.spell-slots-box {
+  background: rgba(255,255,255,0.03);
+  border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+.spell-slots-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.spell-slots-grid { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.slot-row { display: flex; align-items: center; gap: 8px; }
+.slot-lvl { width: 26px; font-weight: 700; color: var(--gold, #d4af37); }
+.slot-pips { display: flex; gap: 6px; flex: 1; flex-wrap: wrap; }
+.slot-pip {
+  width: 22px; height: 22px; border-radius: 6px;
+  border: 1px solid var(--gold, #d4af37);
+  background: rgba(212,175,55,0.28);
+  cursor: pointer;
+}
+.slot-pip.used {
+  background: transparent;
+  border-color: rgba(255,255,255,0.22);
+  opacity: 0.45;
+}
+
+.spell-toolbar { display: flex; gap: 8px; }
+.spell-search { width: 100%; }
+
+.spell-filter-row {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+.pill-filter {
+  white-space: nowrap;
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-size: 12px;
+  border: 1px solid rgba(255,255,255,0.16);
+  background: rgba(255,255,255,0.04);
+  color: var(--text, #eef1f7);
+  cursor: pointer;
+}
+.pill-filter.active {
+  background: rgba(212,175,55,0.22);
+  border-color: var(--gold, #d4af37);
+  color: var(--gold, #d4af37);
+  font-weight: 700;
+}
+
+.spell-group-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 6px;
+  font-size: 14px;
+  color: var(--gold, #d4af37);
+}
+
+.spell-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+  gap: 10px;
+}
+
+.spell-card {
+  background: rgba(255,255,255,0.04);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.spell-card.is-conc { border-color: var(--gold, #d4af37); }
+.spell-card.unprepared { opacity: 0.72; border-style: dashed; }
+
+.spell-card-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.spell-card-title { margin: 0; font-size: 15px; line-height: 1.25; }
+
+.prep-toggle {
+  white-space: nowrap;
+  border-radius: 8px;
+  padding: 4px 8px;
+  font-size: 11px;
+  border: 1px solid rgba(255,255,255,0.2);
+  background: transparent;
+  color: var(--text, #eef1f7);
+  cursor: pointer;
+}
+.prep-toggle.active {
+  border-color: #46c98b;
+  color: #46c98b;
+  background: rgba(70,201,139,0.14);
+}
+
+.spell-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+  font-size: 12px;
+  background: rgba(0,0,0,0.2);
+  border-radius: 8px;
+  padding: 8px;
+}
+.spell-meta-grid span { display: block; opacity: 0.65; font-size: 11px; }
+
+.spell-mat-alert {
+  font-size: 12px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: rgba(212,175,55,0.12);
+  border: 1px solid rgba(212,175,55,0.3);
+}
+
+.spell-desc-box {
+  font-size: 13px;
+  line-height: 1.48;
+  background: rgba(0,0,0,0.22);
+  border-radius: 8px;
+  padding: 10px;
+}
+.spell-higher {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255,255,255,0.08);
+  color: var(--gold, #d4af37);
+}
+
+.spell-card-actions { display: flex; gap: 6px; margin-top: auto; }
+.tag.purple { background: rgba(155,114,255,0.2); border-color: rgba(155,114,255,0.55); color: #d3bfff; }
+
+.spell-catalog-filters, .spell-form { display: flex; flex-direction: column; gap: 8px; }
+.spell-filter-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.spell-catalog-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+  max-height: 48vh;
+  overflow-y: auto;
+}
+.cat-spell-item {
+  background: rgba(255,255,255,0.03);
+  border: 1px solid rgba(255,255,255,0.09);
+  border-radius: 10px;
+  padding: 10px;
+}
+.cat-spell-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.spell-cast-modes, .spell-circle-picker { display: flex; flex-wrap: wrap; gap: 6px; }
+.spell-slots-config { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.inline-check { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; cursor: pointer; }
+.legacy-spell-box {
+  white-space: pre-wrap;
+  word-break: break-word;
+  background: rgba(0,0,0,0.25);
+  border-radius: 8px;
+  padding: 10px;
+  font-size: 13px;
+}
+.field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.input {
+  background: rgba(0,0,0,0.28);
+  color: var(--text, #eef1f7);
+  border: 1px solid rgba(255,255,255,0.16);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 14px;
+}
+
+@media (max-width: 520px) {
+  .spell-stats-bar { grid-template-columns: repeat(2, 1fr); }
+  .spell-filter-grid { grid-template-columns: 1fr; }
+  .spell-slots-config { grid-template-columns: 1fr; }
+}
