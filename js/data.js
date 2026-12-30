@@ -54,11 +54,11 @@ window.DND55 = (() => {
     { id: 'fenda', name: 'Trespassar', desc: '1x por turno ao atingir no corpo a corpo, faz um ataque adicional em outra criatura a até 1,5m da primeira e ao seu alcance (sem somar o modificador no dano, salvo se negativo).' }
   ];
 
+  // IDs internos preservados para compatibilidade com fichas já salvas
   const ORIGIN_FEATS = [
     { id: 'alerta', name: 'Alerta', desc: 'Soma Bônus de Proficiência na Iniciativa e pode trocar de iniciativa com um aliado voluntário.' },
-    { id: 'artifice', name: 'Artífice (Crafter)', desc: 'Proficiência com 3 ferramentas de artesão, 20% de desconto em itens não mágicos e criação rápida.' },
+    { id: 'artifice', name: 'Artifista', desc: 'Proficiência com 3 ferramentas de artesão, 20% de desconto em itens não mágicos e criação rápida.' },
     { id: 'atacante_selvagem', name: 'Atacante Selvagem', desc: '1x/turno ao acertar com arma, rola os dados de dano duas vezes e escolhe o maior resultado.' },
-    { id: 'brigao_taverna', name: 'Brigão de Taverna', desc: 'Ataque desarmado causa 1d4 + FOR, rerrola 1 no dano, proficiência com armas improvisadas e empurrão de 1,5m.' },
     { id: 'curandeiro', name: 'Curandeiro', desc: 'Usa kit de curandeiro para curar 1 Dado de Vida + Proficiência do alvo; rerrola 1 em dados de cura.' },
     { id: 'habilidoso', name: 'Habilidoso', desc: 'Ganha proficiência em 3 perícias ou ferramentas à sua escolha.' },
     { id: 'iniciado_clerigo', name: 'Iniciado em Magia (Clérigo)', desc: 'Aprende 2 truques e 1 magia de 1º círculo de Clérigo (1x grátis por Descanso Longo).' },
@@ -66,7 +66,8 @@ window.DND55 = (() => {
     { id: 'iniciado_mago', name: 'Iniciado em Magia (Mago)', desc: 'Aprende 2 truques e 1 magia de 1º círculo de Mago (1x grátis por Descanso Longo).' },
     { id: 'musico', name: 'Músico', desc: 'Proficiência com 3 instrumentos musicais; concede Inspiração Heroica a aliados após descanso.' },
     { id: 'sortudo', name: 'Sortudo', desc: 'Pontos de Sorte iguais ao Bônus de Proficiência para ganhar Vantagem ou impor Desvantagem.' },
-    { id: 'vigoroso', name: 'Vigoroso (Tough)', desc: 'PV Máximo aumenta em +2 por nível (já aplicado automaticamente se selecionado).' }
+    { id: 'brigao_taverna', name: 'Valentão de Taverna', desc: 'Ataque desarmado causa 1d4 + FOR, rerrola 1 no dano, proficiência com armas improvisadas e empurrão de 1,5m.' },
+    { id: 'vigoroso', name: 'Vigoroso', desc: 'PV Máximo aumenta em +2 por nível (já aplicado automaticamente se selecionado).' }
   ];
 
   // Descrições automáticas para características de classe e traços de espécie
@@ -159,7 +160,6 @@ window.DND55 = (() => {
     // Guardião
     { key: 'inimigo favorito', desc: 'Você sempre tem Marca do Predador preparada e pode conjurá-la sem espaço de magia (usos escalam com o nível e restauram em Descanso Longo).' },
     { key: 'explorador hábil', desc: 'Você obtém Especialização em 1 perícia na qual seja proficiente e aprende 2 idiomas adicionais.' },
-    { key: 'hábil', desc: 'Você obtém Especialização em 1 perícia na qual seja proficiente e aprende 2 idiomas adicionais.' },
     { key: 'errante', desc: 'Seu Deslocamento aumenta em 3m (sem armadura Pesada) e você ganha Deslocamento de Escalada e Natação igual ao seu Deslocamento.' },
     { key: 'incansável', desc: 'Usar Magia (mod. SAB/DL): ganha 1d8 + mod. SAB PV Temporários. Além disso, reduz 1 nível de Exaustão em Descanso Curto.' },
     { key: 'predador implacável', desc: 'Sofrer dano não quebra sua Concentração na magia Marca do Predador.' },
@@ -241,19 +241,71 @@ window.DND55 = (() => {
     { key: 'toque restaurador', desc: 'Ao usar Mãos Consagradas, pode gastar 5 pontos da reserva por condição para remover Amedrontado, Atordoado, Cego, Enfeitiçado, Paralisado ou Surdo.' },
     { key: 'aura expandida', desc: 'Sua Aura de Proteção (e as auras vinculadas a ela) se expande para uma Emanação de 9 metros.' },
 
-    // Traços de Espécie
-    { key: 'engenhoso', desc: 'Sempre que concluir um Descanso Longo, você ganha Inspiração Heroica automaticamente (se já não tiver).' },
-    { key: 'habilidoso', desc: 'Você ganha proficiência em uma perícia adicional à sua escolha.' },
-    { key: 'versátil', desc: 'Você ganha um Talento de Origem adicional à sua escolha na criação do personagem.' },
+    // Traços de Espécie (Capítulo 4 — com aliases antigos para compatibilidade)
     { key: 'visão no escuro', desc: 'Enxerga na Meia-luz como Luz Plena e na Escuridão como Meia-luz (em tons de cinza) dentro do alcance indicado.' },
-    { key: 'ancestralidade feérica', desc: 'Vantagem em salvaguardas para evitar ou encerrar a condição Enfeitiçado.' },
-    { key: 'transe', desc: 'Não precisa dormir; 4 horas de meditação profunda concedem o benefício completo de um Descanso Longo.' },
-    { key: 'resiliência anã', desc: 'Resistência a dano Venenoso e Vantagem em salvaguardas para evitar ou encerrar a condição Envenenado.' },
-    { key: 'tenacidade anã', desc: 'Seu PV Máximo aumenta em +1 e sobe +1 adicional a cada nível ganho.' },
-    { key: 'sortudo', desc: 'Ao rolar 1 natural em um Teste de D20, pode rerrolar o dado e usar o novo resultado.' },
-    { key: 'impulso de adrenalina', desc: 'Ação Bônus: executa a ação Correr e ganha PV Temporários iguais ao seu Bônus de Proficiência.' },
-    { key: 'resistência implacável', desc: '1x por Descanso Longo, ao cair a 0 PV sem morrer instantaneamente, você fica com 1 PV.' },
-    { key: 'porte poderoso', desc: 'Vantagem em testes para escapar da condição Imobilizado e sua capacidade de carga (peso) é dobrada.' }
+
+    // Aasimar
+    { key: 'resistência celestial', desc: 'Você tem Resistência a dano Necrótico e Radiante.' },
+    { key: 'mãos curativas', desc: 'Ação Usar Magia (1x/Descanso Longo): toca uma criatura e joga um número de d4s igual ao seu Bônus de Proficiência, restaurando esse total em PV.' },
+    { key: 'portador da luz', desc: 'Você conhece o truque Luz (Carisma é seu atributo de conjuração para ele).' },
+    { key: 'revelação celestial', desc: 'A partir do nível 3, Ação Bônus (1 min, 1x/DL): causa dano adicional igual ao Bônus de Proficiência 1x/turno e escolhe Asas Celestiais (voo = deslocamento, Radiante), Manto Necrótico (não-aliados a 3m fazem Salvaguarda de CAR ou Amedrontado, Necrótico) ou Transfiguração Radiante (emite luz e causa dano Radiante = BP a 3m no fim do turno).' },
+
+    // Anão
+    { key: 'resistência a toxinas', desc: 'Você tem Resistência a dano Venenoso e Vantagem nas salvaguardas para evitar ou encerrar a condição Envenenado.' },
+    { key: 'resiliência anã', desc: 'Você tem Resistência a dano Venenoso e Vantagem nas salvaguardas para evitar ou encerrar a condição Envenenado.' },
+    { key: 'tenacidade anã', desc: 'Seus Pontos de Vida máximos aumentam em 1, e novamente em 1 sempre que você atinge um nível de personagem.' },
+    { key: 'conhecimento de pedras', desc: 'Ação Bônus (Bônus de Proficiência/Descanso Longo): adquire Sismiconsciência de 18 metros por 10 minutos enquanto estiver sobre ou tocando uma superfície de pedra natural ou trabalhada.' },
+    { key: 'sentido sísmico', desc: 'Ação Bônus (Bônus de Proficiência/Descanso Longo): adquire Sismiconsciência de 18 metros por 10 minutos enquanto estiver sobre ou tocando uma superfície de pedra natural ou trabalhada.' },
+
+    // Draconato
+    { key: 'herança dracônica', desc: 'Escolha um dragão (Azul/Bronze: Elétrico; Branco/Prata: Gélido; Cobre/Negro: Ácido; Latão/Ouro/Vermelho: Ígneo; Verde: Venenoso) para definir o tipo de dano do seu Ataque de Sopro e da sua Resistência a Dano.' },
+    { key: 'ancestralidade dracônica', desc: 'Escolha um dragão (Azul/Bronze: Elétrico; Branco/Prata: Gélido; Cobre/Negro: Ácido; Latão/Ouro/Vermelho: Ígneo; Verde: Venenoso) para definir o tipo de dano do seu Ataque de Sopro e da sua Resistência a Dano.' },
+    { key: 'ataque de sopro', desc: 'Substitui um ataque da ação Atacar (BP/Descanso Longo): Cone de 4,5m ou Linha de 9m × 1,5m; Salvaguarda de Destreza (CD 8 + mod. CON + BP) ou sofre 1d10 de dano (2d10 nv. 5, 3d10 nv. 11, 4d10 nv. 17; metade no sucesso).' },
+    { key: 'arma de sopro', desc: 'Substitui um ataque da ação Atacar (BP/Descanso Longo): Cone de 4,5m ou Linha de 9m × 1,5m; Salvaguarda de Destreza (CD 8 + mod. CON + BP) ou sofre 1d10 de dano (2d10 nv. 5, 3d10 nv. 11, 4d10 nv. 17; metade no sucesso).' },
+    { key: 'resistência a dano', desc: 'Você tem Resistência ao tipo de dano determinado pelo seu traço Herança Dracônica.' },
+    { key: 'voo dracônico', desc: 'A partir do nível 5, Ação Bônus (10 min, 1x/Descanso Longo): cria asas espectrais com Deslocamento de Voo igual ao seu Deslocamento (encerra se ficar Incapacitado).' },
+
+    // Elfo
+    { key: 'linhagem élfica', desc: 'Alto Elfo (Prestidigitação Arcana trocável no DL; Detectar Magia nv. 3; Passo Nebuloso nv. 5), Drow (Visão no Escuro 36m, Luzes Dançantes; Fogo das Fadas nv. 3; Escuridão nv. 5) ou Elfo Silvestre (Deslocamento 10,5m, Arte Druídica; Passos Largos nv. 3; Passos Sem Rastro nv. 5). Conjura com INT, SAB ou CAR (1x grátis/DL).' },
+    { key: 'ancestralidade feérica', desc: 'Você tem Vantagem ao realizar salvaguardas para evitar ou encerrar a condição Enfeitiçado.' },
+    { key: 'sentidos aguçados', desc: 'Você tem proficiência na perícia Intuição, Percepção ou Sobrevivência (à sua escolha).' },
+    { key: 'transe', desc: 'Você completa um Descanso Longo em 4 horas meditando consciente, sem precisar dormir, e magia não pode forçá-lo a dormir.' },
+
+    // Gnomo
+    { key: 'astúcia de gnomo', desc: 'Você tem Vantagem em salvaguardas de Inteligência, Sabedoria e Carisma.' },
+    { key: 'astúcia gnômica', desc: 'Você tem Vantagem em salvaguardas de Inteligência, Sabedoria e Carisma.' },
+    { key: 'linhagem gnômica', desc: 'Gnomo das Rochas (Prestidigitação Arcana, Reparar e até 3 dispositivos mecânicos por 8h) ou Gnomo do Bosque (Ilusão Menor e Falar com Animais sempre preparada, BP/DL sem espaço). Atributo de conjuração: INT, SAB ou CAR.' },
+
+    // Golias
+    { key: 'ancestralidade gigante', desc: 'Escolha 1 benefício (BP/Descanso Longo): Colina (impõe Caído em Grande ou menor), Fogo (+1d10 Ígneo), Gelo (+1d6 Gélido e -3m deslocamento), Nuvens (Ação Bônus, teleporte 9m), Pedra (Reação, reduz dano em 1d12 + CON) ou Tempestade (Reação ao sofrer dano a 18m, causa 1d8 Trovejante).' },
+    { key: 'forma grande', desc: 'A partir do nível 5, Ação Bônus (10 min, 1x/Descanso Longo): altera seu tamanho para Grande, ganhando Vantagem em testes de Força e +3m de Deslocamento.' },
+    { key: 'porte poderoso', desc: 'Você tem Vantagem em qualquer teste de atributo para encerrar a condição Imobilizado e conta como um tamanho maior ao determinar sua capacidade de carga.' },
+
+    // Humano
+    { key: 'eficiente', desc: 'Você adquire Inspiração Heroica sempre que completar um Descanso Longo.' },
+    { key: 'engenhoso', desc: 'Você adquire Inspiração Heroica sempre que completar um Descanso Longo.' },
+    { key: 'hábil', dynamic: 'habil' },
+    { key: 'habilidoso (+1 perícia', desc: 'Você adquire proficiência em uma perícia à sua escolha.' },
+    { key: 'versátil', desc: 'Você adquire um talento de Origem à sua escolha (Habilidoso é recomendado).' },
+
+    // Orc
+    { key: 'pico de adrenalina', desc: 'Ação Bônus (Bônus de Proficiência/Descanso Curto ou Longo): executa a ação Correr e adquire PV Temporários iguais ao seu Bônus de Proficiência.' },
+    { key: 'impulso de adrenalina', desc: 'Ação Bônus (Bônus de Proficiência/Descanso Curto ou Longo): executa a ação Correr e adquire PV Temporários iguais ao seu Bônus de Proficiência.' },
+    { key: 'vigor implacável', desc: '1x por Descanso Longo, ao ser reduzido a 0 Pontos de Vida sem morrer imediatamente, você fica com 1 Ponto de Vida.' },
+    { key: 'resistência implacável', desc: '1x por Descanso Longo, ao ser reduzido a 0 Pontos de Vida sem morrer imediatamente, você fica com 1 Ponto de Vida.' },
+
+    // Pequenino
+    { key: 'corajoso', desc: 'Você tem Vantagem nas salvaguardas que realizar para evitar ou encerrar a condição Amedrontado.' },
+    { key: 'agilidade pequenina', desc: 'Você pode se mover pelo espaço de qualquer criatura que seja um tamanho maior que você, mas não pode parar no mesmo espaço.' },
+    { key: 'agilidade halfling', desc: 'Você pode se mover pelo espaço de qualquer criatura que seja um tamanho maior que você, mas não pode parar no mesmo espaço.' },
+    { key: 'sorte', desc: 'Ao tirar 1 no d20 de um Teste de D20, você pode jogar novamente o dado e deve usar a nova jogada.' },
+    { key: 'sortudo', desc: 'Ao tirar 1 no d20 de um Teste de D20, você pode jogar novamente o dado e deve usar a nova jogada.' },
+    { key: 'furtividade natural', desc: 'Você pode executar a ação Esconder mesmo quando estiver encoberto apenas por uma criatura que seja pelo menos um tamanho maior que você.' },
+
+    // Tiferino
+    { key: 'legado ínfero', desc: 'Abissal (Resistência Venenoso, Rajada de Veneno; Raio Nauseante nv. 3; Paralisar Pessoa nv. 5), Ctônico (Resistência Necrótico, Toque Necrótico; Vitalidade Vazia nv. 3; Raio do Enfraquecimento nv. 5) ou Infernal (Resistência Ígneo, Raio de Fogo; Repreensão Diabólica nv. 3; Escuridão nv. 5). Conjura com INT, SAB ou CAR (1x grátis/DL).' },
+    { key: 'legado infernal', desc: 'Abissal (Resistência Venenoso, Rajada de Veneno; Raio Nauseante nv. 3; Paralisar Pessoa nv. 5), Ctônico (Resistência Necrótico, Toque Necrótico; Vitalidade Vazia nv. 3; Raio do Enfraquecimento nv. 5) ou Infernal (Resistência Ígneo, Raio de Fogo; Repreensão Diabólica nv. 3; Escuridão nv. 5). Conjura com INT, SAB ou CAR (1x grátis/DL).' },
+    { key: 'presença sobrenatural', desc: 'Você conhece o truque Taumaturgia, usando o mesmo atributo de conjuração do seu Legado Ínfero.' }
   ];
 
   const CLASSES = [
@@ -684,22 +736,21 @@ window.DND55 = (() => {
     }
   ];
 
+  // Espécies em ordem alfabética oficial (IDs 'halfling' e 'tiefling' preservados para compatibilidade)
   const SPECIES = [
     {
-      id: 'humano',
-      name: 'Humano',
+      id: 'aasimar',
+      name: 'Aasimar',
       size: 'Médio ou Pequeno',
       speed: 9,
-      darkvision: 0,
-      traits: ['Engenhoso (ganha Inspiração Heroica após Descanso Longo)', 'Habilidoso (+1 perícia à escolha)', 'Versátil (+1 Talento de Origem extra)']
-    },
-    {
-      id: 'elfo',
-      name: 'Elfo',
-      size: 'Médio',
-      speed: 9,
       darkvision: 18,
-      traits: ['Visão no Escuro (18m)', 'Linhagem Élfica (Alto, Floresta ou Drow)', 'Ancestralidade Feérica', 'Sentidos Aguçados', 'Transe (4h)']
+      traits: [
+        'Resistência Celestial (Necrótico e Radiante)',
+        'Visão no Escuro (18m)',
+        'Mãos Curativas (d4s = BP, 1x/DL)',
+        'Portador da Luz (truque Luz)',
+        'Revelação Celestial (nível 3: Asas Celestiais, Manto Necrótico ou Transfiguração Radiante)'
+      ]
     },
     {
       id: 'anao',
@@ -707,15 +758,12 @@ window.DND55 = (() => {
       size: 'Médio',
       speed: 9,
       darkvision: 36,
-      traits: ['Visão no Escuro (36m)', 'Resiliência Anã (Resistência a Veneno)', 'Tenacidade Anã (+1 PV Máx por nível)', 'Sentido Sísmico (18m)']
-    },
-    {
-      id: 'halfling',
-      name: 'Halfling',
-      size: 'Pequeno',
-      speed: 9,
-      darkvision: 0,
-      traits: ['Corajoso (Vantagem contra Amedrontado)', 'Agilidade Halfling', 'Sortudo (rerrola 1 natural no d20)', 'Furtividade Natural']
+      traits: [
+        'Visão no Escuro (36m)',
+        'Resistência a Toxinas (Resistência a Venenoso e Vantagem contra Envenenado)',
+        'Tenacidade Anã (+1 PV Máx por nível)',
+        'Conhecimento de Pedras (Sismiconsciência 18m, BP/DL)'
+      ]
     },
     {
       id: 'draconato',
@@ -723,7 +771,27 @@ window.DND55 = (() => {
       size: 'Médio',
       speed: 9,
       darkvision: 18,
-      traits: ['Visão no Escuro (18m)', 'Ancestralidade Dracônica', 'Arma de Sopro', 'Resistência a Dano', 'Voo Dracônico (nível 5)']
+      traits: [
+        'Herança Dracônica (Azul, Branco, Bronze, Cobre, Latão, Negro, Ouro, Prata, Verde ou Vermelho)',
+        'Ataque de Sopro (Cone 4,5m ou Linha 9m, 1d10–4d10, BP/DL)',
+        'Resistência a Dano (conforme Herança Dracônica)',
+        'Visão no Escuro (18m)',
+        'Voo Dracônico (nível 5, 10 min, 1x/DL)'
+      ]
+    },
+    {
+      id: 'elfo',
+      name: 'Elfo',
+      size: 'Médio',
+      speed: 9,
+      darkvision: 18,
+      traits: [
+        'Visão no Escuro (18m)',
+        'Linhagem Élfica (Alto Elfo, Drow ou Elfo Silvestre)',
+        'Ancestralidade Feérica',
+        'Sentidos Aguçados (Intuição, Percepção ou Sobrevivência)',
+        'Transe (Descanso Longo em 4h)'
+      ]
     },
     {
       id: 'gnomo',
@@ -731,7 +799,11 @@ window.DND55 = (() => {
       size: 'Pequeno',
       speed: 9,
       darkvision: 18,
-      traits: ['Visão no Escuro (18m)', 'Astúcia Gnômica (Vantagem em salvaguardas de INT, SAB e CAR)', 'Linhagem Gnômica (Floresta ou Pedras)']
+      traits: [
+        'Visão no Escuro (18m)',
+        'Astúcia de Gnomo (Vantagem em salvaguardas de INT, SAB e CAR)',
+        'Linhagem Gnômica (Gnomo das Rochas ou Gnomo do Bosque)'
+      ]
     },
     {
       id: 'golias',
@@ -739,7 +811,23 @@ window.DND55 = (() => {
       size: 'Médio',
       speed: 10.5,
       darkvision: 0,
-      traits: ['Deslocamento 10,5m', 'Ancestralidade Gigante', 'Forma Grande (nível 5)', 'Porte Poderoso']
+      traits: [
+        'Ancestralidade Gigante (Colina, Fogo, Gelo, Nuvens, Pedra ou Tempestade; BP/DL)',
+        'Forma Grande (nível 5, 10 min, 1x/DL)',
+        'Porte Poderoso'
+      ]
+    },
+    {
+      id: 'humano',
+      name: 'Humano',
+      size: 'Médio ou Pequeno',
+      speed: 9,
+      darkvision: 0,
+      traits: [
+        'Eficiente (ganha Inspiração Heroica após Descanso Longo)',
+        'Hábil (+1 perícia à escolha)',
+        'Versátil (+1 Talento de Origem extra)'
+      ]
     },
     {
       id: 'orc',
@@ -747,43 +835,185 @@ window.DND55 = (() => {
       size: 'Médio',
       speed: 9,
       darkvision: 36,
-      traits: ['Visão no Escuro (36m)', 'Impulso de Adrenalina (Correr como Ação Bônus + PV Temp)', 'Resistência Implacável (fica com 1 PV 1x/DL)']
+      traits: [
+        'Pico de Adrenalina (Correr como Ação Bônus + PV Temp = BP; BP/DC ou DL)',
+        'Visão no Escuro (36m)',
+        'Vigor Implacável (fica com 1 PV ao cair a 0 PV, 1x/DL)'
+      ]
+    },
+    {
+      id: 'halfling',
+      name: 'Pequenino',
+      size: 'Pequeno',
+      speed: 9,
+      darkvision: 0,
+      traits: [
+        'Corajoso (Vantagem contra Amedrontado)',
+        'Agilidade Pequenina',
+        'Sorte (rerrola 1 natural no d20)',
+        'Furtividade Natural'
+      ]
     },
     {
       id: 'tiefling',
-      name: 'Tiefling',
+      name: 'Tiferino',
       size: 'Médio ou Pequeno',
       speed: 9,
       darkvision: 18,
-      traits: ['Visão no Escuro (18m)', 'Legado Infernal (Abissal, Ctônico ou Infernal)', 'Presença Sobrenatural (Taumaturgia)']
-    },
-    {
-      id: 'aasimar',
-      name: 'Aasimar',
-      size: 'Médio ou Pequeno',
-      speed: 9,
-      darkvision: 18,
-      traits: ['Visão no Escuro (18m)', 'Resistência Celestial (Necrótico e Radiante)', 'Mãos Curativas', 'Portador da Luz', 'Revelação Celestial (nível 3)']
+      traits: [
+        'Visão no Escuro (18m)',
+        'Legado Ínfero (Abissal, Ctônico ou Infernal)',
+        'Presença Sobrenatural (truque Taumaturgia)'
+      ]
     }
   ];
 
+  // Antecedentes em ordem alfabética oficial (ID 'viajante' preservado para Andarilho)
   const BACKGROUNDS = [
-    { id: 'acolito', name: 'Acólito', abilities: ['int', 'wis', 'cha'], feat: 'iniciado_clerigo', skills: ['intuicao', 'religiao'], tool: 'Suprimentos de Caligrafia' },
-    { id: 'artesao', name: 'Artesão', abilities: ['str', 'dex', 'int'], feat: 'artifice', skills: ['investigacao', 'persuasao'], tool: 'Ferramentas de Artesão' },
-    { id: 'artista', name: 'Artista', abilities: ['str', 'dex', 'cha'], feat: 'musico', skills: ['acrobacia', 'atuacao'], tool: 'Instrumento Musical' },
-    { id: 'charlatao', name: 'Charlatão', abilities: ['dex', 'con', 'cha'], feat: 'habilidoso', skills: ['enganacao', 'prestidigitacao'], tool: 'Kit de Falsificação' },
-    { id: 'criminoso', name: 'Criminoso', abilities: ['dex', 'con', 'int'], feat: 'alerta', skills: ['furtividade', 'prestidigitacao'], tool: 'Ferramentas de Ladrão' },
-    { id: 'eremita', name: 'Eremita', abilities: ['con', 'wis', 'cha'], feat: 'curandeiro', skills: ['medicina', 'religiao'], tool: 'Kit de Herbalismo' },
-    { id: 'escriba', name: 'Escriba', abilities: ['dex', 'int', 'wis'], feat: 'habilidoso', skills: ['investigacao', 'percepcao'], tool: 'Suprimentos de Caligrafia' },
-    { id: 'fazendeiro', name: 'Fazendeiro', abilities: ['str', 'con', 'wis'], feat: 'vigoroso', skills: ['adestrar_animais', 'natureza'], tool: 'Ferramentas de Carpinteiro' },
-    { id: 'guarda', name: 'Guarda', abilities: ['str', 'int', 'wis'], feat: 'alerta', skills: ['atletismo', 'percepcao'], tool: 'Kit de Jogos' },
-    { id: 'guia', name: 'Guia', abilities: ['dex', 'con', 'wis'], feat: 'iniciado_druida', skills: ['furtividade', 'sobrevivencia'], tool: 'Ferramentas de Cartógrafo' },
-    { id: 'marinheiro', name: 'Marinheiro', abilities: ['str', 'dex', 'wis'], feat: 'brigao_taverna', skills: ['acrobacia', 'percepcao'], tool: 'Ferramentas de Navegador' },
-    { id: 'mercador', name: 'Mercador', abilities: ['con', 'int', 'cha'], feat: 'sortudo', skills: ['adestrar_animais', 'persuasao'], tool: 'Ferramentas de Navegador' },
-    { id: 'nobre', name: 'Nobre', abilities: ['str', 'int', 'cha'], feat: 'habilidoso', skills: ['historia', 'persuasao'], tool: 'Kit de Jogos' },
-    { id: 'sabio', name: 'Sábio', abilities: ['con', 'int', 'wis'], feat: 'iniciado_mago', skills: ['arcanismo', 'historia'], tool: 'Suprimentos de Caligrafia' },
-    { id: 'soldado', name: 'Soldado', abilities: ['str', 'dex', 'con'], feat: 'atacante_selvagem', skills: ['atletismo', 'intimidacao'], tool: 'Kit de Jogos' },
-    { id: 'viajante', name: 'Viajante', abilities: ['dex', 'wis', 'cha'], feat: 'sortudo', skills: ['furtividade', 'intuicao'], tool: 'Ferramentas de Ladrão' }
+    {
+      id: 'acolito',
+      name: 'Acólito',
+      abilities: ['int', 'wis', 'cha'],
+      feat: 'iniciado_clerigo',
+      skills: ['intuicao', 'religiao'],
+      tool: 'Suprimentos de Calígrafo',
+      equipment: '(A) Suprimentos de Calígrafo, Livro (orações), Símbolo Sagrado, Pergaminho (10 folhas), Túnica, 8 PO; ou (B) 50 PO'
+    },
+    {
+      id: 'viajante',
+      name: 'Andarilho',
+      abilities: ['dex', 'wis', 'cha'],
+      feat: 'sortudo',
+      skills: ['furtividade', 'intuicao'],
+      tool: 'Ferramentas de Ladrão',
+      equipment: '(A) 2 Adagas, Ferramentas de Ladrão, Kit de Jogos (qualquer um), 2 Algibeiras, Roupas de Viagem, Saco de Dormir, 16 PO; ou (B) 50 PO'
+    },
+    {
+      id: 'artesao',
+      name: 'Artesão',
+      abilities: ['str', 'dex', 'int'],
+      feat: 'artifice',
+      skills: ['investigacao', 'persuasao'],
+      tool: 'Ferramentas de Artesão (escolha 1 tipo)',
+      equipment: '(A) Ferramentas de Artesão (a escolhida), 2 Algibeiras, Roupas de Viagem, 32 PO; ou (B) 50 PO'
+    },
+    {
+      id: 'artista',
+      name: 'Artista',
+      abilities: ['str', 'dex', 'cha'],
+      feat: 'musico',
+      skills: ['acrobacia', 'atuacao'],
+      tool: 'Instrumento Musical (escolha 1 tipo)',
+      equipment: '(A) Instrumento Musical (o escolhido), Espelho, 2 Fantasias, Perfume, Roupas de Viagem, 11 PO; ou (B) 50 PO'
+    },
+    {
+      id: 'charlatao',
+      name: 'Charlatão',
+      abilities: ['dex', 'con', 'cha'],
+      feat: 'habilidoso',
+      skills: ['enganacao', 'prestidigitacao'],
+      tool: 'Kit de Falsificação',
+      equipment: '(A) Kit de Falsificação, Fantasia, Roupas Finas, 15 PO; ou (B) 50 PO'
+    },
+    {
+      id: 'criminoso',
+      name: 'Criminoso',
+      abilities: ['dex', 'con', 'int'],
+      feat: 'alerta',
+      skills: ['furtividade', 'prestidigitacao'],
+      tool: 'Ferramentas de Ladrão',
+      equipment: '(A) 2 Adagas, Ferramentas de Ladrão, 2 Algibeiras, Pé de Cabra, Roupas de Viagem, 16 PO; ou (B) 50 PO'
+    },
+    {
+      id: 'eremita',
+      name: 'Eremita',
+      abilities: ['con', 'wis', 'cha'],
+      feat: 'curandeiro',
+      skills: ['medicina', 'religiao'],
+      tool: 'Kit de Herbalismo',
+      equipment: '(A) Cajado, Kit de Herbalismo, Lâmpada, Livro (filosofia), Óleo (3 frascos), Roupas de Viagem, Saco de Dormir, 16 PO; ou (B) 50 PO'
+    },
+    {
+      id: 'escriba',
+      name: 'Escriba',
+      abilities: ['dex', 'int', 'wis'],
+      feat: 'habilidoso',
+      skills: ['investigacao', 'percepcao'],
+      tool: 'Suprimentos de Calígrafo',
+      equipment: '(A) Suprimentos de Calígrafo, Lâmpada, Óleo (3 frascos), Pergaminho (12 folhas), Roupas Finas, 23 PO; ou (B) 50 PO'
+    },
+    {
+      id: 'fazendeiro',
+      name: 'Fazendeiro',
+      abilities: ['str', 'con', 'wis'],
+      feat: 'vigoroso',
+      skills: ['adestrar_animais', 'natureza'],
+      tool: 'Ferramentas de Carpinteiro',
+      equipment: '(A) Foice, Ferramentas de Carpinteiro, Kit de Curandeiro, Balde de Ferro, Pá, 30 PO; ou (B) 50 PO'
+    },
+    {
+      id: 'guarda',
+      name: 'Guarda',
+      abilities: ['str', 'int', 'wis'],
+      feat: 'alerta',
+      skills: ['atletismo', 'percepcao'],
+      tool: 'Kit de Jogos (escolha 1 tipo)',
+      equipment: '(A) Lança, Besta Leve, 20 Virotes, Kit de Jogos (o escolhido), Aljava, Grilhões, Lanterna Coberta, Roupas de Viagem, 12 PO; ou (B) 50 PO'
+    },
+    {
+      id: 'guia',
+      name: 'Guia',
+      abilities: ['dex', 'con', 'wis'],
+      feat: 'iniciado_druida',
+      skills: ['furtividade', 'sobrevivencia'],
+      tool: 'Ferramentas de Cartógrafo',
+      equipment: '(A) Arco Curto, 20 Flechas, Ferramentas de Cartógrafo, Aljava, Roupas de Viagem, Saco de Dormir, Tenda, 3 PO; ou (B) 50 PO'
+    },
+    {
+      id: 'marinheiro',
+      name: 'Marinheiro',
+      abilities: ['str', 'dex', 'wis'],
+      feat: 'brigao_taverna',
+      skills: ['acrobacia', 'percepcao'],
+      tool: 'Ferramentas de Navegador',
+      equipment: '(A) Adaga, Ferramentas de Navegador, Corda, Roupas de Viagem, 20 PO; ou (B) 50 PO'
+    },
+    {
+      id: 'mercador',
+      name: 'Mercador',
+      abilities: ['con', 'int', 'cha'],
+      feat: 'sortudo',
+      skills: ['adestrar_animais', 'persuasao'],
+      tool: 'Ferramentas de Navegador',
+      equipment: '(A) Ferramentas de Navegador, 2 Algibeiras, Roupas de Viagem, 22 PO; ou (B) 50 PO'
+    },
+    {
+      id: 'nobre',
+      name: 'Nobre',
+      abilities: ['str', 'int', 'cha'],
+      feat: 'habilidoso',
+      skills: ['historia', 'persuasao'],
+      tool: 'Kit de Jogos (escolha 1 tipo)',
+      equipment: '(A) Kit de Jogos (o escolhido), Perfume, Roupas Finas, 29 PO; ou (B) 50 PO'
+    },
+    {
+      id: 'sabio',
+      name: 'Sábio',
+      abilities: ['con', 'int', 'wis'],
+      feat: 'iniciado_mago',
+      skills: ['arcanismo', 'historia'],
+      tool: 'Suprimentos de Calígrafo',
+      equipment: '(A) Cajado, Suprimentos de Calígrafo, Livro (história), Pergaminho (8 folhas), Túnica, 8 PO; ou (B) 50 PO'
+    },
+    {
+      id: 'soldado',
+      name: 'Soldado',
+      abilities: ['str', 'dex', 'con'],
+      feat: 'atacante_selvagem',
+      skills: ['atletismo', 'intimidacao'],
+      tool: 'Kit de Jogos (escolha 1 tipo)',
+      equipment: '(A) Lança, Arco Curto, 20 Flechas, Kit de Curandeiro, Kit de Jogos (o escolhido), Aljava, Roupas de Viagem, 14 PO; ou (B) 50 PO'
+    }
   ];
 
   const ITEM_PRESETS = [
@@ -832,10 +1062,12 @@ window.DND55 = (() => {
     const low = String(featureName || '').toLowerCase().trim();
     if (!low) return '';
 
-    // Talento de Origem
+    // Talento de Origem (inclui aliases antigos para fichas já salvas)
     if (low.startsWith('talento:')) {
       const fTitle = low.replace(/^talento:\s*/, '');
-      const fObj = ORIGIN_FEATS.find(o => fTitle.includes(o.name.toLowerCase()));
+      const fObj = ORIGIN_FEATS.find(o => fTitle.includes(o.name.toLowerCase()))
+        || (fTitle.includes('artífice') ? getFeatById('artifice') : null)
+        || (fTitle.includes('brigão de taverna') ? getFeatById('brigao_taverna') : null);
       if (fObj) return fObj.desc;
     }
 
@@ -857,6 +1089,13 @@ window.DND55 = (() => {
       return expNames
         ? `Dobra seu Bônus de Proficiência nas perícias escolhidas. Ativas na ficha: ${expNames}.`
         : 'Dobra seu Bônus de Proficiência nas perícias escolhidas (configure tocando em "Editar Prof." na aba Ficha).';
+    }
+
+    if (hit.dynamic === 'habil') {
+      if (char && char.classId === 'patrulheiro' && !low.includes('perícia à escolha')) {
+        return 'Você obtém Especialização em 1 perícia na qual seja proficiente e aprende 2 idiomas adicionais.';
+      }
+      return 'Você adquire proficiência em uma perícia à sua escolha.';
     }
 
     return hit.desc || '';
