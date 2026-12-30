@@ -942,7 +942,13 @@ window.Sheet = (() => {
     });
   }
 
-  function openLevelUpModal(char) {
+function openLevelUpModal(char) {
+    if (window.LevelUp && typeof window.LevelUp.open === 'function') {
+      window.LevelUp.open(char, () => saveChar(char));
+      return;
+    }
+
+    // Fallback caso o módulo LevelUp não esteja carregado
     if ((char.level || 1) >= 20) { AppUtils.toast('Personagem já está no nível máximo (20).'); return; }
     const nextLvl = (char.level || 1) + 1;
     const hitDie = char.hitDie || 8;
