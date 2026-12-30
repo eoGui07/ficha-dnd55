@@ -6,6 +6,7 @@ const ASSETS = [
   './icon.svg',
   './css/style.css',
   './js/data.js',
+  './js/catalog.js',
   './js/storage.js',
   './js/dice.js',
   './js/wizard.js',
