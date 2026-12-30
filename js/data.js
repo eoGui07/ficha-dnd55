@@ -80,7 +80,7 @@ window.DND55 = (() => {
     { key: 'subclasse', desc: 'Escolha sua especialização de classe no nível 3 para receber características nos níveis de subclasse (edite o nome na aba Perfil).' },
     { key: 'maestria em arma', desc: 'Permite usar as propriedades de Maestria dos tipos de armas escolhidos; você pode trocar escolhas ao completar um Descanso Longo.' },
     { key: 'maestria de arma', desc: 'Permite usar as propriedades de Maestria dos tipos de armas escolhidos; você pode trocar escolhas ao completar um Descanso Longo.' },
-    { key: 'estilo de luta', desc: 'Você adquire um talento Estilo de Luta à sua escolha (ex.: Arquearia, Combate com Duas Armas, Defesa, Duelismo).' },
+    { key: 'estilo de luta', desc: 'Você adquire um talento Estilo de Luta à sua escolha (ex.: Arquearia, Combate com Duas Armas, Defesa, Duelismo; Guardião pode escolher Combatente Druídico e Paladino pode escolher Combatente Abençoado).' },
     { key: 'conjuração', desc: 'Permite conjurar truques e magias usando seu atributo de conjuração (CD e bônus de ataque exibidos na aba Combate).' },
     { key: 'ataque extra', desc: 'Você pode atacar duas vezes, em vez de uma, sempre que executar a ação Atacar no seu turno.' },
     { key: 'dois ataques extras', desc: 'Você pode atacar três vezes, em vez de uma, sempre que executar a ação Atacar no seu turno.' },
@@ -125,9 +125,9 @@ window.DND55 = (() => {
     { key: 'arcana mística', desc: 'Seu patrono concede 1 magia de 6º, 7º, 8º ou 9º círculo que você conjura 1x/Descanso Longo sem gastar espaço de magia.' },
     { key: 'mestre místico', desc: 'Ao usar Astúcia Mágica, você restaura todos os seus espaços gastos de Magia de Pacto.' },
 
-    // Clérigo
+    // Clérigo (e Canalizar Divindade compartilhada com Paladino)
     { key: 'ordem divina', desc: 'Protetor (proficiência com armas Marciais e Armadura Pesada) ou Taumaturgo (+1 truque de Clérigo e soma mod. SAB em Arcanismo e Religião).' },
-    { key: 'canalizar divindade', desc: 'Energia divina (Centelha Divina, Expulsar Mortos-Vivos e efeitos do Domínio). Recupera 1 uso em Descanso Curto e todos no Longo.' },
+    { key: 'canalizar divindade', desc: 'Energia divina para efeitos especiais da classe (Clérigo: Centelha Divina, Expulsar Mortos-Vivos e Domínio; Paladino: Sentido Divino, Repudiar Inimigos e Juramento). Recupera 1 uso em Descanso Curto e todos no Longo.' },
     { key: 'fulminar mortos-vivos', desc: 'Ao usar Expulsar Mortos-Vivos, causa dano Radiante igual a mod. de Sabedoria em d8s nos Mortos-Vivos que falharem, sem encerrar o efeito.' },
     { key: 'expulsar mortos-vivos aprimorado', desc: 'Ao usar Expulsar Mortos-Vivos, causa dano Radiante igual a mod. de Sabedoria em d8s nos Mortos-Vivos que falharem, sem encerrar o efeito.' },
     { key: 'golpes abençoados', desc: 'Escolha Conjuração Poderosa (+mod. SAB no dano de truques de Clérigo) ou Golpe Divino (+1d8 Necrótico ou Radiante 1x/turno com arma).' },
@@ -182,6 +182,7 @@ window.DND55 = (() => {
     // Ladino
     { key: 'ataque furtivo', dynamic: 'sneak' },
     { key: 'gíria do ladrão', desc: 'Você conhece a Gíria dos Ladrões (códigos e sinais secretos) e aprende outro idioma à sua escolha.' },
+    { key: 'gíria dos ladrões', desc: 'Você conhece a Gíria dos Ladrões (códigos e sinais secretos) e aprende outro idioma à sua escolha.' },
     { key: 'gíria de ladrão', desc: 'Você conhece a Gíria dos Ladrões (códigos e sinais secretos) e aprende outro idioma à sua escolha.' },
     { key: 'ação ardilosa', desc: 'No seu turno, pode executar Correr, Desengajar ou Esconder como uma Ação Bônus.' },
     { key: 'mira firme', desc: 'Ação Bônus: ganha Vantagem na próxima jogada de ataque neste turno (só se não tiver se movido; seu Deslocamento vira 0 até o fim do turno).' },
@@ -216,9 +217,11 @@ window.DND55 = (() => {
     { key: 'queda lenta', desc: 'Reação ao cair: reduz o dano de queda em 5 × seu nível de Monge.' },
     { key: 'golpe atordoante', desc: '1x/turno ao atingir com arma de Monge ou Ataque Desarmado, gasta 1 Ponto de Foco: Salvaguarda de CON ou Atordoado (em sucesso, deslocamento pela metade e próximo ataque tem Vantagem).' },
     { key: 'golpes potencializados', desc: 'Seus Ataques Desarmados podem causar dano Energético em vez do tipo normal.' },
+    { key: 'ataques potencializados', desc: 'Seus Ataques Desarmados podem causar dano Energético em vez do tipo normal.' },
     { key: 'movimento acrobático', desc: 'Sem armadura ou Escudo, você pode se mover ao longo de superfícies verticais e sobre líquidos no seu turno sem cair.' },
     { key: 'foco aprimorado', desc: 'Defesa Paciente dá 2 dados de Artes Marciais em PV Temporários; Passo do Vento carrega 1 aliado; Torrente de Golpes faz 3 ataques.' },
     { key: 'restauro pessoal', desc: 'Remove Amedrontado, Enfeitiçado ou Envenenado no final do turno e não sofre Exaustão por falta de comida ou água.' },
+    { key: 'autocura', desc: 'Remove Amedrontado, Enfeitiçado ou Envenenado no final do turno e não sofre Exaustão por falta de comida ou água.' },
     { key: 'defletir energia', desc: 'Defletir Ataques agora funciona contra ataques que causem qualquer tipo de dano.' },
     { key: 'sobrevivente disciplinado', desc: 'Proficiência em todas as salvaguardas; ao falhar em uma salvaguarda, pode gastar 1 Ponto de Foco para jogá-la novamente.' },
     { key: 'foco perfeito', desc: 'Ao jogar Iniciativa (sem usar Metabolismo Incomum) com 3 ou menos Pontos de Foco, recupera até ter 4.' },
@@ -226,9 +229,17 @@ window.DND55 = (() => {
     { key: 'corpo e mente', desc: 'Seus valores de Destreza e Sabedoria aumentam em +4, até um máximo de 25.' },
 
     // Paladino
-    { key: 'cura pelas mãos', desc: 'Ação Bônus: reserva de cura igual a 5 × nível de Paladino para restaurar PV ou remover a condição Envenenado (5 pontos).' },
-    { key: 'destruição divina', desc: 'Ação Bônus ao acertar um ataque corpo a corpo: gasta 1 espaço de magia para causar +2d8 de dano Radiante (+1d8 por círculo acima do 1º).' },
+    { key: 'mãos consagradas', desc: 'Ação Bônus: reserva de cura igual a 5 × nível de Paladino (restaura em Descanso Longo) para recuperar PV ao toque ou gastar 5 pontos para remover a condição Envenenado.' },
+    { key: 'cura pelas mãos', desc: 'Ação Bônus: reserva de cura igual a 5 × nível de Paladino (restaura em Descanso Longo) para recuperar PV ao toque ou gastar 5 pontos para remover a condição Envenenado.' },
+    { key: 'destruição do paladino', desc: 'Você sempre tem Destruição Divina preparada e pode conjurá-la 1x/Descanso Longo sem gastar espaço de magia (Ação Bônus ao acertar corpo a corpo: +2d8 Radiante, +1d8 por círculo acima do 1º).' },
+    { key: 'destruição divina', desc: 'Você sempre tem Destruição Divina preparada e pode conjurá-la 1x/Descanso Longo sem gastar espaço de magia (Ação Bônus ao acertar corpo a corpo: +2d8 Radiante, +1d8 por círculo acima do 1º).' },
     { key: 'montaria fiel', desc: 'Você sempre tem a magia Convocar Montaria preparada e pode conjurá-la 1x/Descanso Longo sem gastar espaço de magia.' },
+    { key: 'aura de proteção', desc: 'Emanação de 3m (inativa se Incapacitado): você e aliados na aura somam seu modificador de Carisma (mínimo +1) em todas as salvaguardas.' },
+    { key: 'repudiar inimigos', desc: 'Usar Magia (gasta 1 Canalizar Divindade): até mod. CAR criaturas (mín. 1) a até 18m fazem Salvaguarda de SAB ou ficam Amedrontadas por 1 min (ou até sofrer dano), podendo apenas mover, agir ou usar Ação Bônus por turno.' },
+    { key: 'aura de coragem', desc: 'Você e aliados dentro da sua Aura de Proteção têm Imunidade à condição Amedrontado.' },
+    { key: 'golpes radiantes', desc: 'Ao atingir uma criatura com uma arma Corpo a Corpo ou Ataque Desarmado, o alvo sofre +1d8 de dano Radiante adicional.' },
+    { key: 'toque restaurador', desc: 'Ao usar Mãos Consagradas, pode gastar 5 pontos da reserva por condição para remover Amedrontado, Atordoado, Cego, Enfeitiçado, Paralisado ou Surdo.' },
+    { key: 'aura expandida', desc: 'Sua Aura de Proteção (e as auras vinculadas a ela) se expande para uma Emanação de 9 metros.' },
 
     // Traços de Espécie
     { key: 'engenhoso', desc: 'Sempre que concluir um Descanso Longo, você ganha Inspiração Heroica automaticamente (se já não tiver).' },
@@ -456,6 +467,44 @@ window.DND55 = (() => {
       }
     },
     {
+      // ID interno 'patrulheiro' preservado para compatibilidade com fichas salvas
+      id: 'patrulheiro',
+      name: 'Guardião',
+      hitDie: 10,
+      primaryAbility: 'DES e SAB',
+      saves: ['str', 'dex'],
+      armorProfs: 'Armaduras Leves, Médias e Escudos',
+      weaponProfs: 'Armas Simples e Marciais',
+      skillCount: 3,
+      skillOptions: ['atletismo', 'furtividade', 'intuicao', 'investigacao', 'adestrar_animais', 'natureza', 'percepcao', 'sobrevivencia'],
+      expertiseCount: 0,
+      weaponMastery: 2,
+      spellAbility: 'wis',
+      subclasses: ['Andarilho Feérico', 'Caçador', 'Senhor das Feras', 'Vigilante das Sombras'],
+      featuresByLevel: {
+        1: ['Conjuração (SAB)', 'Inimigo Favorito (Marca do Predador, 2 usos)', 'Maestria em Arma (2)'],
+        2: ['Estilo de Luta', 'Explorador Hábil (Especialista em 1 perícia)'],
+        3: ['Subclasse de Guardião'],
+        4: ['Aumento no Valor de Atributo'],
+        5: ['Ataque Extra', 'Inimigo Favorito (3 usos)'],
+        6: ['Errante (+3m, Escalada e Natação)'],
+        7: ['Característica de Subclasse'],
+        8: ['Aumento no Valor de Atributo'],
+        9: ['Especialista (+2 perícias)', 'Inimigo Favorito (4 usos)'],
+        10: ['Incansável'],
+        11: ['Característica de Subclasse'],
+        12: ['Aumento no Valor de Atributo'],
+        13: ['Predador Implacável', 'Inimigo Favorito (5 usos)'],
+        14: ['Véu da Natureza'],
+        15: ['Característica de Subclasse'],
+        16: ['Aumento no Valor de Atributo'],
+        17: ['Caçador Preciso', 'Inimigo Favorito (6 usos)'],
+        18: ['Sentidos Selvagens'],
+        19: ['Dádiva Épica'],
+        20: ['Matador de Inimigos Favoritos']
+      }
+    },
+    {
       id: 'guerreiro',
       name: 'Guerreiro',
       hitDie: 10,
@@ -574,7 +623,7 @@ window.DND55 = (() => {
       weaponMastery: 0,
       spellAbility: null,
       unarmoredType: 'monk',
-      subclasses: ['Combatente dos Elementos', 'Combatente da Mão Espalmada', 'Combatente da Misericórdia', 'Combatente das Sombras'],
+      subclasses: ['Combatente da Mão Espalmada', 'Combatente da Misericórdia', 'Combatente das Sombras', 'Combatente dos Elementos'],
       featuresByLevel: {
         1: ['Artes Marciais (d6)', 'Defesa sem Armadura (10 + DES + SAB)'],
         2: ['Foco do Monge (Pontos de Foco)', 'Movimento sem Armadura (+3m)', 'Metabolismo Incomum'],
@@ -599,64 +648,38 @@ window.DND55 = (() => {
       }
     },
     {
-      // Níveis 6–20 aguardam páginas 167–176 do Paladino (cortadas no envio)
       id: 'paladino',
       name: 'Paladino',
       hitDie: 10,
       primaryAbility: 'FOR e CAR',
       saves: ['wis', 'cha'],
-      armorProfs: 'Todas as Armaduras e Escudos',
+      armorProfs: 'Armaduras Leves, Médias, Pesadas e Escudos',
       weaponProfs: 'Armas Simples e Marciais',
       skillCount: 2,
       skillOptions: ['atletismo', 'intimidacao', 'intuicao', 'medicina', 'persuasao', 'religiao'],
       expertiseCount: 0,
       weaponMastery: 2,
       spellAbility: 'cha',
-      subclasses: ['Juramento dos Anciões', 'Juramento da Devoção', 'Juramento da Glória', 'Juramento da Vingança'],
+      subclasses: ['Juramento da Devoção', 'Juramento da Glória', 'Juramento da Vingança', 'Juramento dos Anciões'],
       featuresByLevel: {
-        1: ['Cura pelas Mãos (5 × Nível)', 'Conjuração (CAR)', 'Maestria em Arma (2)'],
-        2: ['Estilo de Luta', 'Destruição Divina'],
-        3: ['Canalizar Divindade', 'Subclasse de Paladino'],
+        1: ['Conjuração (CAR)', 'Maestria em Arma (2)', 'Mãos Consagradas (5 × Nível)'],
+        2: ['Destruição do Paladino (Destruição Divina)', 'Estilo de Luta'],
+        3: ['Canalizar Divindade (2 usos)', 'Subclasse de Paladino'],
         4: ['Aumento no Valor de Atributo'],
-        5: ['Ataque Extra', 'Montaria Fiel']
-      }
-    },
-    {
-      // ID interno 'patrulheiro' preservado para compatibilidade com fichas salvas
-      id: 'patrulheiro',
-      name: 'Guardião',
-      hitDie: 10,
-      primaryAbility: 'DES e SAB',
-      saves: ['str', 'dex'],
-      armorProfs: 'Armaduras Leves, Médias e Escudos',
-      weaponProfs: 'Armas Simples e Marciais',
-      skillCount: 3,
-      skillOptions: ['atletismo', 'furtividade', 'intuicao', 'investigacao', 'adestrar_animais', 'natureza', 'percepcao', 'sobrevivencia'],
-      expertiseCount: 0,
-      weaponMastery: 2,
-      spellAbility: 'wis',
-      subclasses: ['Andarilho Feérico', 'Caçador', 'Senhor das Feras', 'Vigilante das Sombras'],
-      featuresByLevel: {
-        1: ['Conjuração (SAB)', 'Inimigo Favorito (Marca do Predador)', 'Maestria em Arma (2)'],
-        2: ['Estilo de Luta', 'Explorador Hábil (Especialista em 1 perícia)'],
-        3: ['Subclasse de Guardião'],
-        4: ['Aumento no Valor de Atributo'],
-        5: ['Ataque Extra'],
-        6: ['Errante (+3m, Escalada e Natação)'],
+        5: ['Ataque Extra', 'Montaria Fiel'],
+        6: ['Aura de Proteção (3m)'],
         7: ['Característica de Subclasse'],
         8: ['Aumento no Valor de Atributo'],
-        9: ['Especialista (+2 perícias)'],
-        10: ['Incansável'],
-        11: ['Característica de Subclasse'],
+        9: ['Repudiar Inimigos'],
+        10: ['Aura de Coragem'],
+        11: ['Golpes Radiantes (+1d8)', 'Canalizar Divindade (3 usos)'],
         12: ['Aumento no Valor de Atributo'],
-        13: ['Predador Implacável'],
-        14: ['Véu da Natureza'],
+        14: ['Toque Restaurador'],
         15: ['Característica de Subclasse'],
         16: ['Aumento no Valor de Atributo'],
-        17: ['Caçador Preciso'],
-        18: ['Sentidos Selvagens'],
+        18: ['Aura Expandida (9m)'],
         19: ['Dádiva Épica'],
-        20: ['Matador de Inimigos Favoritos']
+        20: ['Característica de Subclasse']
       }
     }
   ];
